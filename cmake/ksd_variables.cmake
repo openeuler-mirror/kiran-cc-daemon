@@ -41,6 +41,9 @@ set(enable-plugin-mouse
 set(enable-plugin-touchpad
     "true"
     CACHE STRING "Enable plugin touchpad")
+set(enable-plugin-touchscreen
+    "true"
+    CACHE STRING "Enable plugin touchscreen")
 set(enable-plugin-keybinding
     "true"
     CACHE STRING "Enable plugin keybinding")

@@ -210,7 +210,8 @@ GdkFilterReturn XInputHelper::on_xevent(GdkXEvent *gdk_event, GdkEvent *event, g
     for (int i = 0; i < hierarchy_event->num_info; ++i)
     {
         const auto flags = hierarchy_event->info[i].flags;
-        if (flags & (XISlaveAdded | XISlaveRemoved | XIDeviceEnabled | XIDeviceDisabled))
+        if (flags & (XIMasterAdded | XIMasterRemoved | XISlaveAdded | XISlaveRemoved |
+                     XISlaveAttached | XISlaveDetached | XIDeviceEnabled | XIDeviceDisabled))
         {
             device_changed = true;
             KLOG_DEBUG_INPUTDEVICES("Device hierarchy changed, device id: %d, flags: 0x%x.",
@@ -226,4 +227,83 @@ GdkFilterReturn XInputHelper::on_xevent(GdkXEvent *gdk_event, GdkEvent *event, g
 
     return GDK_FILTER_CONTINUE;
 }
+
+bool XInputHelper::query_device_state(XInputDeviceState &state)
+{
+    state = XInputDeviceState();
+
+    auto gdk_display = gdk_display_get_default();
+    if (gdk_display == nullptr)
+    {
+        return false;
+    }
+
+    auto display = GDK_DISPLAY_XDISPLAY(gdk_display);
+    if (display == nullptr)
+    {
+        return false;
+    }
+
+    int opcode = 0;
+    int event = 0;
+    int error = 0;
+    if (!XQueryExtension(display, "XInputExtension", &opcode, &event, &error))
+    {
+        KLOG_WARNING_INPUTDEVICES("XInput is not supported, cannot query devices.");
+        return false;
+    }
+
+    // 与 grabber 使用相同的 XI2 版本；GDK 已先完成 XInput 初始化，
+    // 请求 2.0 会在部分 X Server 上触发 XIQueryVersion BadValue。
+    int major = 2;
+    int minor = 2;
+    if (XIQueryVersion(display, &major, &minor) != Success ||
+        major < 2 || (major == 2 && minor < 2))
+    {
+        KLOG_WARNING_INPUTDEVICES("XI2.2 is unavailable, cannot query devices.");
+        return false;
+    }
+
+    int device_count = 0;
+    XIDeviceInfo *devices = XIQueryDevice(display, XIAllDevices, &device_count);
+    if (devices == nullptr)
+    {
+        return false;
+    }
+
+    for (int i = 0; i < device_count; ++i)
+    {
+        const auto &device = devices[i];
+        if (device.use == XIMasterPointer && device.enabled)
+        {
+            state.master_pointer_ids.insert(device.deviceid);
+        }
+        // XIAllowTouchEvents 需要 master pointer id，记录 slave 到 master 的映射。
+        if (device.use == XISlavePointer && device.attachment > 0)
+        {
+            state.slave_to_master[device.deviceid] = device.attachment;
+        }
+
+        for (int c = 0; c < device.num_classes; ++c)
+        {
+            auto *class_info = device.classes[c];
+            if (class_info->type != XITouchClass)
+            {
+                continue;
+            }
+
+            auto *touch_class = reinterpret_cast<XITouchClassInfo *>(class_info);
+            if (touch_class->mode == XIDirectTouch)
+            {
+                state.has_touchscreen = true;
+                break;
+            }
+        }
+    }
+
+    XIFreeDeviceInfo(devices);
+    state.xi_opcode = opcode;
+    return true;
+}
+
 }  // namespace Kiran

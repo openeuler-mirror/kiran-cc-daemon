@@ -369,6 +369,22 @@ msgstr "开启或关闭触摸板。"
 msgid "Acceleration multiplier for touchpad motion."
 msgstr "触摸板移动加速。"
 
+#: ../data/schemas/com.kylinsec.kiran.touchscreen.gschema.xml.in.h:1
+msgid "Enable or disable single finger long press."
+msgstr "启用或禁用单指长按触发右键功能。"
+
+#: ../data/schemas/com.kylinsec.kiran.touchscreen.gschema.xml.in.h:2
+msgid "Milliseconds a single finger must stay still to trigger a hold."
+msgstr "单指保持静止触发长按所需的毫秒数。"
+
+#: ../data/schemas/com.kylinsec.kiran.touchscreen.gschema.xml.in.h:3
+msgid "Maximum movement in pixels allowed while a hold is pending."
+msgstr "长按待定期间允许的最大移动像素数。"
+
+#: ../data/schemas/com.kylinsec.kiran.touchscreen.gschema.xml.in.h:4
+msgid "Hide the cursor when no external mouse is connected."
+msgstr "未连接外接鼠标时隐藏光标。"
+
 #: ../data/schemas/com.kylinsec.kiran.xsettings.gschema.xml.in.h:1
 msgid ""
 "Maximum time allowed between two clicks for them to be considered a double "

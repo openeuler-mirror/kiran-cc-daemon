@@ -5,6 +5,7 @@
 [type: gettext/gsettings]data/schemas/com.kylinsec.kiran.keyboard.gschema.xml.in
 [type: gettext/gsettings]data/schemas/com.kylinsec.kiran.media-keys.gschema.xml.in
 [type: gettext/gsettings]data/schemas/com.kylinsec.kiran.mouse.gschema.xml.in
+[type: gettext/gsettings]data/schemas/com.kylinsec.kiran.touchscreen.gschema.xml.in
 [type: gettext/gsettings]data/schemas/com.kylinsec.kiran.touchpad.gschema.xml.in
 [type: gettext/gsettings]data/schemas/com.kylinsec.kiran.xsettings.gschema.xml.in
 data/com.kylinsec.Kiran.SystemDaemon.Accounts.policy.in

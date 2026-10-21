@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="@PROJECT_NAME@">
+    <!-- 触摸屏插件配置：由 TouchscreenManager 统一管理，Schema 默认值是持久化配置和 Reset 的唯一来源。 -->
+    <schema id="com.kylinsec.kiran.touchscreen" path="/com/kylinsec/kiran/touchscreen/">
+        <key name="hold-enabled" type="b">
+            <default>true</default>
+            <description>Enable or disable single finger long press.</description>
+        </key>
+
+        <key name="hold-delay" type="i">
+            <default>600</default>
+            <range min="100" max="3000"/>
+            <description>Milliseconds a single finger must stay still to trigger a hold.</description>
+        </key>
+
+        <key name="hold-tolerance" type="i">
+            <default>25</default>
+            <range min="1" max="200"/>
+            <description>Maximum movement in pixels allowed while a hold is pending.</description>
+        </key>
+
+        <key name="cursor-auto-hide" type="b">
+            <default>true</default>
+            <description>Hide the cursor when no external mouse is connected.</description>
+        </key>
+    </schema>
+</schemalist>
