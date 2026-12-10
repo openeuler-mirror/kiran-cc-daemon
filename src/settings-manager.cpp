@@ -17,10 +17,12 @@
 #include "common.h"
 #include "config.h"
 #include "lib/base/base.h"
+#include "lib/dbus/dbus.h"
 
 namespace Kiran
 {
 #define PLUGIN_CONFIG_NAME "plugin_options"
+#define AUTH_MANAGE_PLUGINS "com.kylinsec.kiran.system-daemon.manage-plugins"
 
 SettingsManager::SettingsManager() : dbus_connect_id_(0),
                                      object_register_id_(0)
@@ -96,6 +98,37 @@ void SettingsManager::GetActivatedPlugins(MethodInvocation& invocation)
 void SettingsManager::ActivatePlugin(const Glib::ustring& id, MethodInvocation& invocation)
 {
     KLOG_DEBUG("Active plugin by plugin id,the plugin id is %s.", id.c_str());
+#ifdef KCC_SYSTEM_TYPE
+    AuthManager::get_instance()->start_auth_check(AUTH_MANAGE_PLUGINS,
+                                                  true,
+                                                  invocation.getMessage(),
+                                                  std::bind(&SettingsManager::activate_plugin_authorized_cb,
+                                                            this,
+                                                            std::placeholders::_1,
+                                                            id));
+#else
+    this->activate_plugin_authorized_cb(invocation, id);
+#endif
+}
+
+void SettingsManager::DeactivatePlugin(const Glib::ustring& id, MethodInvocation& invocation)
+{
+    KLOG_DEBUG("Deactivate plugin by plugin id,the plugin id is %s.", id.c_str());
+#ifdef KCC_SYSTEM_TYPE
+    AuthManager::get_instance()->start_auth_check(AUTH_MANAGE_PLUGINS,
+                                                  true,
+                                                  invocation.getMessage(),
+                                                  std::bind(&SettingsManager::deactivate_plugin_authorized_cb,
+                                                            this,
+                                                            std::placeholders::_1,
+                                                            id));
+#else
+    this->deactivate_plugin_authorized_cb(invocation, id);
+#endif
+}
+
+void SettingsManager::activate_plugin_authorized_cb(MethodInvocation invocation, const Glib::ustring& id)
+{
     auto plugin = this->lookup_plugin(id);
     if (!plugin)
     {
@@ -111,9 +144,8 @@ void SettingsManager::ActivatePlugin(const Glib::ustring& id, MethodInvocation& 
     invocation.ret();
 }
 
-void SettingsManager::DeactivatePlugin(const Glib::ustring& id, MethodInvocation& invocation)
+void SettingsManager::deactivate_plugin_authorized_cb(MethodInvocation invocation, const Glib::ustring& id)
 {
-    KLOG_DEBUG("Deactivate plugin by plugin id,the plugin id is %s.", id.c_str());
     auto plugin = this->lookup_plugin(id);
     if (!plugin)
     {

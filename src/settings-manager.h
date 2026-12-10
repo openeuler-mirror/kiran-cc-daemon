@@ -52,6 +52,9 @@ private:
 
     void load_plugins(const std::string& file_name);
 
+    void activate_plugin_authorized_cb(MethodInvocation invocation, const Glib::ustring& id);
+    void deactivate_plugin_authorized_cb(MethodInvocation invocation, const Glib::ustring& id);
+
     void dbus_init();
     void on_bus_acquired(const Glib::RefPtr<Gio::DBus::Connection>& connect, Glib::ustring name);
     void on_name_acquired(const Glib::RefPtr<Gio::DBus::Connection>& connect, Glib::ustring name);
