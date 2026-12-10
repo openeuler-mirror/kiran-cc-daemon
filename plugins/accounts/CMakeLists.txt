@@ -38,7 +38,7 @@ target_include_directories(
 
 target_link_libraries(
   ${TARGET_NAME} PRIVATE KF5::ConfigCore kbase ${LIBXCRYPT_LIBRARIES}
-                         ${GLIB2_LIBRARIES})
+                         ${GLIB2_LIBRARIES} Qt5::Concurrent)
 
 install(FILES ${QM_FILES} DESTINATION ${KCD_INSTALL_TRANSLATIONDIR})
 install(TARGETS ${TARGET_NAME} DESTINATION ${KCD_PLUGIN_DIR}/system)
