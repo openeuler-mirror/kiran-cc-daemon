@@ -186,6 +186,11 @@ private:
     void resetIconFile();
     // 由于切换用户时，登录器通过org.freedesktop.Accounts接口获取图标，Kiran设置/更新用户图标后需要同步到freedesktop
     void syncIconFileToFreedesktop(const QString &iconFile);
+    // 以降权到调用者身份的方式将图标文件拷贝到系统目录，避免以 root 读取任意文件
+    void finishSetIconFile(const QDBusMessage &message,
+                           const QString &filepath,
+                           const QString &destFilePath,
+                           int errorCode);
     // 获取当前用户的加密密码
     QString getHashedPassphrase();
     // 判断用户密码是否合法
