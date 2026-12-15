@@ -134,7 +134,6 @@ bool AppearanceTheme::set_theme(ThemeKey key, CCErrorCode& error_code)
         break;
     case AppearanceThemeType::APPEARANCE_THEME_TYPE_GTK:
         this->set_gtk_theme(theme->name);
-        this->try_sync_gnome_color_schema();
         break;
     case AppearanceThemeType::APPEARANCE_THEME_TYPE_METACITY:
         this->set_metacity_theme(theme->name);
@@ -222,6 +221,7 @@ void AppearanceTheme::set_gtk_theme(const std::string& theme_name)
 {
     RETURN_IF_TRUE(theme_name.empty());
     this->xsettings_settings_->set_string(XSETTINGS_SCHEMA_NET_THEME_NAME, theme_name);
+    this->try_sync_gnome_color_schema();
     this->theme_changed_.emit(std::make_pair(AppearanceThemeType::APPEARANCE_THEME_TYPE_GTK, theme_name));
 }
 
