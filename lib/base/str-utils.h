@@ -29,7 +29,7 @@ struct formatter<Glib::ustring>
     }
 
     template <typename FormatContext>
-    format_context::iterator format(const Glib::ustring &str, FormatContext &ctx)
+    format_context::iterator format(const Glib::ustring &str, FormatContext &ctx) const
     {
         return format_to(ctx.out(), "{0}", str.raw());
     }
