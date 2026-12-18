@@ -62,3 +62,8 @@ Available=@enable-plugin-network@
 Name=Clipboard
 Description=Clipboard plugin
 Available=@enable-plugin-clipboard@
+
+[health]
+Name=Health
+Description=Health plugin
+Available=@enable-plugin-health@

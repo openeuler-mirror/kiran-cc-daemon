@@ -1606,3 +1606,13 @@ msgstr "无法切换大小写锁提示。"
 #: ../lib/base/error.cpp:313
 msgid "Failed to switch the numlock tips."
 msgstr "无法切换数字锁提示。"
+
+#: ../plugins/health/memory/memory-monitor.cpp
+msgid "Memory is running low"
+msgstr "内存不足"
+
+#: ../plugins/health/memory/memory-monitor.cpp
+msgid ""
+"Only {0} of memory is available. Save your work and close applications that "
+"are not in use."
+msgstr "系统可用内存仅剩 {0}，请保存工作并关闭暂时不用的程序。"
