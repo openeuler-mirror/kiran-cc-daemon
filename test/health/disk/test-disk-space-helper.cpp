@@ -14,7 +14,7 @@
 
 #include "test-disk-space-helper.h"
 
-#include "plugins/disk-space/disk-space-helper.h"
+#include "plugins/health/disk/disk-space-helper.h"
 
 namespace Kiran
 {

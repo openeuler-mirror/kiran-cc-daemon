@@ -17,16 +17,20 @@
 
 #include "disk-space-helper.h"
 #include "disk-space-manager.h"
-#include "low-disk-space-notifier.h"
+#include "desktop-notifier.h"
 
-#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGSettings>
+#include <QList>
+#include <QLocale>
+#include <QPair>
 #include <QProcess>
 #include <QTimer>
 #include <qt5-log-i.h>
+
+#include <utility>
 
 namespace Kiran
 {
@@ -54,18 +58,9 @@ constexpr int kMountChangeThrottleMs = 5000;
 
 }  // namespace
 
-DiskSpaceManager* DiskSpaceManager::s_instance = nullptr;
-
-void DiskSpaceManager::globalInit()
+DiskSpaceManager::DiskSpaceManager(WallClock clock, QObject* parent) : QObject(parent), m_wallClock(std::move(clock))
 {
-    if (s_instance)
-        return;
-    s_instance = new DiskSpaceManager(qApp);
-}
-
-DiskSpaceManager::DiskSpaceManager(QObject* parent) : QObject(parent)
-{
-    m_settings = new QGSettings(QByteArrayLiteral("com.kylinsec.kiran.disk-space"), QByteArray(), this);
+    m_settings = new QGSettings(QByteArrayLiteral("com.kylinsec.kiran.health.disk"), QByteArray(), this);
 
     m_timer = new QTimer(this);
     m_timer->setSingleShot(false);
@@ -75,23 +70,23 @@ DiskSpaceManager::DiskSpaceManager(QObject* parent) : QObject(parent)
     connect(m_mountChangeThrottleTimer, &QTimer::timeout, this, &DiskSpaceManager::onMountChangeThrottleTimeout);
     connect(m_settings, &QGSettings::changed, this, &DiskSpaceManager::onSettingsChanged);
 
-    m_lowDiskNotifier = new LowDiskSpaceNotifier(this);
-    connect(m_lowDiskNotifier, &LowDiskSpaceNotifier::response, this, &DiskSpaceManager::onLowDiskNotifyResponse,
-            Qt::QueuedConnection);
+    m_notifier = new DesktopNotifier(this);
+    connect(m_notifier, &DesktopNotifier::actionTriggered, this, &DiskSpaceManager::onNotificationAction);
+    connect(m_notifier, &DesktopNotifier::notificationClosed, this, &DiskSpaceManager::onNotificationClosed);
 
     reloadSettings();
-    start();
 }
 
 DiskSpaceManager::~DiskSpaceManager()
 {
     stop();
-    if (s_instance == this)
-        s_instance = nullptr;
 }
 
 void DiskSpaceManager::reloadSettings()
 {
+    const QVariant enabled = m_settings->get(QStringLiteral("enabled"));
+    m_enabled = enabled.isValid() ? enabled.toBool() : true;
+
     {
         const double raw = m_settings->get(QStringLiteral("free-percent-notify")).toDouble();
         double norm = 0.05;
@@ -135,11 +130,32 @@ void DiskSpaceManager::reloadSettings()
                 << "gb-no-notify=" << m_freeSizeGbNoNotify
                 << "min-notify-min=" << m_minNotifyPeriodMinutes
                 << "ignore-count=" << m_ignorePaths.size()
-                << "interval-sec=" << m_checkIntervalSec;
+                << "interval-sec=" << m_checkIntervalSec
+                << "enabled=" << m_enabled;
+}
+
+void DiskSpaceManager::applyEnabledState()
+{
+    if (m_enabled && !m_running)
+    {
+        start();
+    }
+    else if (!m_enabled && m_running)
+    {
+        stop();
+    }
+    else if (m_enabled && m_running)
+    {
+        checkAllMounts();
+    }
 }
 
 void DiskSpaceManager::start()
 {
+    if (m_running || !m_enabled)
+        return;
+
+    m_running = true;
     KLOG_INFO() << "disk-space: start monitor, interval-sec=" << m_checkIntervalSec;
 
     m_mountMonitor = g_unix_mount_monitor_get();
@@ -152,6 +168,10 @@ void DiskSpaceManager::start()
 
 void DiskSpaceManager::stop()
 {
+    if (!m_running)
+        return;
+
+    m_running = false;
     KLOG_INFO() << "disk-space: stop monitor";
     m_timer->stop();
     if (m_mountChangeThrottleTimer)
@@ -165,8 +185,13 @@ void DiskSpaceManager::stop()
         m_mountMonitor = nullptr;
     }
 
+    if (m_notifier)
+        m_notifier->close();
+    m_currentMountPath.clear();
+
     m_notified.clear();
     m_pendingMounts.clear();
+    m_nextPendingIndex = 0;
 }
 
 bool DiskSpaceManager::mountHasSpace(const MountSnap& m) const
@@ -177,18 +202,24 @@ bool DiskSpaceManager::mountHasSpace(const MountSnap& m) const
 void DiskSpaceManager::onSettingsChanged(const QString& /* key */)
 {
     reloadSettings();
-    checkAllMounts();
+    applyEnabledState();
 }
 
 void DiskSpaceManager::onTimerTick()
 {
+    if (!m_running)
+        return;
+
     checkAllMounts();
 }
 
 void DiskSpaceManager::checkAllMounts()
 {
+    if (!m_running)
+        return;
+
     // 活动通知存在时不并发第二条、不改写队列；通知关闭路径不调用本函数补扫（仅定时器与 mounts-changed）。
-    if (m_lowDiskNotifier && m_lowDiskNotifier->hasActiveNotification())
+    if (m_notifier && m_notifier->hasActiveNotification())
     {
         KLOG_DEBUG() << "disk-space: skip check, low-disk notification still active";
         return;
@@ -236,10 +267,15 @@ DiskSpaceHelper::NotifyCheckInput DiskSpaceManager::makeNotifyCheckInput(const M
     if (hasPrevRecord)
         checkInput.lastBuf = prevRecord.lastBuf;
     checkInput.currentBuf = mount.buf;
-    checkInput.currentTime = time(nullptr);
+    checkInput.currentTime = currentTime();
     checkInput.notifyAgainThreshold = m_freePercentNotifyAgain;
     checkInput.minNotifyPeriodMinutes = m_minNotifyPeriodMinutes;
     return checkInput;
+}
+
+time_t DiskSpaceManager::currentTime() const
+{
+    return m_wallClock ? m_wallClock() : time(nullptr);
 }
 
 void DiskSpaceManager::updateNotifyRecord(const MountSnap& mountInfo, const DiskSpaceHelper::NotifyCheckResult& checkResult)
@@ -267,9 +303,25 @@ void DiskSpaceManager::openLowDiskSpaceNotification(const MountSnap& mountInfo)
 
     KLOG_INFO() << "disk-space: show low-disk notification mount=" << path << "analyzer=" << hasAnalyzer;
 
-    if (!m_lowDiskNotifier ||
-        !m_lowDiskNotifier->show(hasAnalyzer, freeBytes, mountInfo.displayName, mountInfo.path))
+    const QString title = tr("Low Disk Space");
+    const QString freeStr = QLocale().formattedDataSize(freeBytes, 2, QLocale::DataSizeTraditionalFormat);
+    const QString primary = tr("The volume \"%1\" has only %2 disk space remaining.")
+                                .arg(mountInfo.displayName, freeStr);
+    const QString secondary =
+        tr("You can free up disk space by removing unused programs or files, "
+           "or by moving files to another disk or partition.");
+    const QString body = QStringLiteral("%1\n\n%2").arg(primary, secondary);
+
+    QList<QPair<QString, QString>> actions;
+    if (hasAnalyzer)
+        actions.append(qMakePair(QStringLiteral("analyze"), tr("Analyze")));
+    actions.append(qMakePair(QStringLiteral("ignore"), tr("Ignore")));
+
+    m_currentMountPath = path;
+    /* timeout 为 0 表示通知不自动关闭，由“分析”或“忽略”动作结束 */
+    if (!m_notifier || !m_notifier->show(title, body, QString(), 0, actions))
     {
+        m_currentMountPath.clear();
         KLOG_WARNING() << "disk-space: notification not shown for mount" << path;
         ++m_nextPendingIndex;
         processNextWarningMount();
@@ -278,7 +330,10 @@ void DiskSpaceManager::openLowDiskSpaceNotification(const MountSnap& mountInfo)
 
 void DiskSpaceManager::processNextWarningMount()
 {
-    if (m_lowDiskNotifier && m_lowDiskNotifier->hasActiveNotification())
+    if (!m_running)
+        return;
+
+    if (m_notifier && m_notifier->hasActiveNotification())
         return;
 
     while (m_nextPendingIndex < m_pendingMounts.size())
@@ -311,16 +366,32 @@ void DiskSpaceManager::processNextWarningMount()
     m_nextPendingIndex = 0;
 }
 
-void DiskSpaceManager::onLowDiskNotifyResponse(bool launchedAnalyzer, const QString& actedMountPath)
+void DiskSpaceManager::onNotificationAction(const QString& action)
 {
-    if (!m_lowDiskNotifier)
+    if (!m_running)
         return;
 
-    KLOG_INFO() << "disk-space: low-disk notification response mount=" << actedMountPath
-                << "launch-analyzer=" << launchedAnalyzer;
+    const QString mountPath = m_currentMountPath;
+    m_currentMountPath.clear();
 
-    if (launchedAnalyzer)
-        DiskSpaceManager::launchDiskAnalyzer(actedMountPath);
+    KLOG_INFO() << "disk-space: low-disk notification action=" << action << "mount=" << mountPath;
+
+    if (action == QStringLiteral("analyze"))
+        DiskSpaceManager::launchDiskAnalyzer(mountPath);
+    else if (action != QStringLiteral("ignore"))
+        KLOG_WARNING() << "disk-space: unknown notification action" << action;
+
+    ++m_nextPendingIndex;
+    processNextWarningMount();
+}
+
+void DiskSpaceManager::onNotificationClosed()
+{
+    if (!m_running)
+        return;
+
+    KLOG_INFO() << "disk-space: low-disk notification closed mount=" << m_currentMountPath;
+    m_currentMountPath.clear();
 
     ++m_nextPendingIndex;
     processNextWarningMount();
@@ -472,6 +543,9 @@ void DiskSpaceManager::onMountsChangedCallback(GObject* /*monitor*/, gpointer us
 
 void DiskSpaceManager::onMountsChanged()
 {
+    if (!m_running)
+        return;
+
     KLOG_DEBUG() << "disk-space: mounts changed signal received";
     if (m_mountChangeThrottled)
     {
@@ -486,7 +560,7 @@ void DiskSpaceManager::onMountsChanged()
                  << kMountChangeThrottleMs << "ms";
 
     // 低空间通知展示期间跳过，避免重入问题
-    if (m_lowDiskNotifier && m_lowDiskNotifier->hasActiveNotification())
+    if (m_notifier && m_notifier->hasActiveNotification())
     {
         KLOG_DEBUG() << "disk-space: skip mounts-changed, low-disk notification active";
         return;

@@ -15,6 +15,7 @@
 #pragma once
 
 #include "disk-space-helper.h"
+#include "health-plugin-i.h"
 
 #include <QHash>
 #include <QObject>
@@ -32,7 +33,7 @@ typedef struct _GUnixMountMonitor GUnixMountMonitor;
 
 namespace Kiran
 {
-class LowDiskSpaceNotifier;
+class DesktopNotifier;
 
 struct MountSnap
 {
@@ -52,13 +53,7 @@ class DiskSpaceManager : public QObject
     Q_OBJECT
 
 public:
-    static DiskSpaceManager* getInstance() { return s_instance; }
-    // 构造单例并启动监控；重复调用无效。
-    static void globalInit();
-    static void globalDeinit() { delete s_instance; }
-
-private:
-    explicit DiskSpaceManager(QObject* parent = nullptr);
+    explicit DiskSpaceManager(WallClock clock, QObject* parent = nullptr);
     ~DiskSpaceManager() override;
 
     // 连接 GUnixMountMonitor、启动周期定时器并立即跑一次检查。
@@ -66,8 +61,11 @@ private:
     // 断开挂载监听、停表并清空队列与通知状态
     void stop();
 
+private:
     // 从 GSettings 读阈值与忽略列表，同步 m_notified 与定时器间隔。
     void reloadSettings();
+    // 根据 enabled 和当前运行状态启动、停止或立即执行检查。
+    void applyEnabledState();
 
     // 当前 statvfs 是否仍高于告警阈值（含 GiB 豁免）。
     bool mountHasSpace(const MountSnap& m) const;
@@ -93,6 +91,9 @@ private:
     // 处理告警队列中下一项：节流判定后或展示低空间通知或跳过。
     void processNextWarningMount();
 
+    // 当前墙上时钟，测试注入后用于推进通知间隔。
+    time_t currentTime() const;
+
     DiskSpaceHelper::NotifyCheckInput makeNotifyCheckInput(const MountSnap& mount, bool hasPrevRecord,
                                                            const NotifyRecord& prevRecord) const;
     // 按 notify 判定结果更新 m_notified（若 updateRecord）；未更新记录时打一条 DEBUG 说明原因。
@@ -105,17 +106,21 @@ private slots:
     // GIO mounts-changed 后的槽：5s 前沿节流（首次立即执行，窗口期内忽略）。
     void onMountsChanged();
     void onMountChangeThrottleTimeout();
-    void onLowDiskNotifyResponse(bool launchedAnalyzer, const QString& mountPath);
+    void onNotificationAction(const QString& action);
+    void onNotificationClosed();
 
 private:
     // GUnixMountMonitor 的 C 回调，仅转发到 onMountsChanged()。
     static void onMountsChangedCallback(GObject* monitor, gpointer userData);
-    static DiskSpaceManager* s_instance;
 
     QGSettings* m_settings = nullptr;
     QTimer* m_timer = nullptr;
-    LowDiskSpaceNotifier* m_lowDiskNotifier = nullptr;
+    DesktopNotifier* m_notifier = nullptr;
     GUnixMountMonitor* m_mountMonitor = nullptr;
+    WallClock m_wallClock;
+    QString m_currentMountPath;
+    bool m_enabled = true;
+    bool m_running = false;
 
     double m_freePercentNotify = 0.05;
     double m_freePercentNotifyAgain = 0.01;

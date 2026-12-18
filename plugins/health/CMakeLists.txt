@@ -1,18 +1,19 @@
-set(TARGET_NAME disk-space)
+set(TARGET_NAME health)
 
-file(GLOB_RECURSE DSH_FILES ./*.h ./*.cpp)
+file(GLOB_RECURSE HEALTH_FILES ./*.h ./*.cpp)
 
 set(TS_FILES "${PROJECT_SOURCE_DIR}/translations/${PROJECT_NAME}-${TARGET_NAME}.zh_CN.ts")
 
-execute_process(COMMAND lupdate-qt5 -no-obsolete ${DSH_FILES} -ts ${TS_FILES})
+execute_process(COMMAND lupdate-qt5 -no-obsolete ${HEALTH_FILES} -ts ${TS_FILES})
 
 qt5_add_translation(QM_FILES ${TS_FILES})
 
-add_library(${TARGET_NAME} SHARED ${DSH_FILES} ${QM_FILES})
+add_library(${TARGET_NAME} SHARED ${HEALTH_FILES} ${QM_FILES})
 
 target_include_directories(
   ${TARGET_NAME}
   PRIVATE ${PROJECT_SOURCE_DIR}
+          ${CMAKE_CURRENT_SOURCE_DIR}
           ${PROJECT_SOURCE_DIR}/include
           ${PROJECT_BINARY_DIR}
           ${GIO_UNIX_INCLUDE_DIRS}
