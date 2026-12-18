@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist gettext-domain="@PROJECT_NAME@">
-  <schema id="com.kylinsec.kiran.disk-space" path="/com/kylinsec/kiran/disk-space/">
+  <schema id="com.kylinsec.kiran.health.disk" path="/com/kylinsec/kiran/health/disk/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enable disk space monitoring</summary>
+      <description>When disabled, the disk monitor stops checking and clears its notification state.</description>
+    </key>
     <key name="free-percent-notify" type="d">
       <default>0.05</default>
       <summary>Free percentage notify threshold</summary>
