@@ -16,6 +16,7 @@
 #include <crypt.h>
 #include <grp.h>
 #include <sys/types.h>
+#include <unistd.h>
 #include <QDBusConnection>
 #include <QDir>
 #include <QFile>
@@ -29,6 +30,7 @@
 #include "lib/base/base.h"
 #include "lib/base/crypto-helper.h"
 #include "lib/base/polkit-proxy.h"
+#include "user-icon-file-helper.h"
 #include "useradaptor.h"
 
 namespace Kiran
@@ -267,28 +269,54 @@ void User::setHomeDirectoryAuthenticated(const QDBusMessage &message, const QStr
 void User::setIconFileAuthenticated(const QDBusMessage &message, const QString &filepath)
 {
     auto destFilePath = QString("%1/%2").arg(ICONDIR).arg(getUserName());
-    // 实际访问的图标位置
-    auto iconAccessFilePath = filepath;
 
-    if (filepath.isEmpty() || QFile::exists(filepath))
+    if (filepath.isEmpty())
     {
         QFile::remove(destFilePath);
+        setIconFile(filepath);
+        syncIconFileToFreedesktop(filepath);
+        QDBusConnection::systemBus().send(message.createReply());
+        return;
     }
 
-    /* 将图标文件拷贝一份到系统路径中(destFilePath)，如果原始路径(filepath)的文件对所有用户都有可读权限(系统自带账户图标)，
-       则图标位置还是从原始路径获取，否则将图标位置改为系统路径(用户自定义图标)。*/
-    if (QFile::exists(filepath))
+    uint32_t callerUID = 0;
+    if (!AccountsUtil::getCallerUID(message, callerUID))
     {
-        QFile::copy(filepath, destFilePath);
-
-        QFileInfo fileInfo(filepath);
-        if (!fileInfo.permission(QFile::ReadOther))
-        {
-            iconAccessFilePath = destFilePath;
-            QFile::setPermissions(iconAccessFilePath, QFile::ReadUser | QFile::WriteUser | QFile::ReadOther);
-        }
+        DBUS_ERROR_DELAY_REPLY_AND_RET(CCErrorCode::ERROR_ACCOUNTS_USER_UNKNOWN_CALLER_UID_1);
     }
 
+    auto pwent = AccountsWrapper::getInstance()->getPasswdByUID(callerUID);
+    if (!pwent)
+    {
+        KLOG_WARNING(accounts) << "Unable to lookup caller uid" << callerUID;
+        DBUS_ERROR_DELAY_REPLY_AND_RET(CCErrorCode::ERROR_ACCOUNTS_USER_UNKNOWN_CALLER_UID_1);
+    }
+
+    auto self = sharedFromThis();
+    UserIconFileHelper::copyAsCallerAsync(
+        self.data(),
+        pwent->uid,
+        pwent->gid,
+        pwent->name.toUtf8(),
+        filepath,
+        destFilePath,
+        [self, message, filepath, destFilePath](CCErrorCode errorCode) {
+            self->finishSetIconFile(message, filepath, destFilePath, static_cast<int>(errorCode));
+        });
+}
+
+void User::finishSetIconFile(const QDBusMessage &message,
+                             const QString &filepath,
+                             const QString &destFilePath,
+                             int errorCode)
+{
+    if (static_cast<CCErrorCode>(errorCode) != CCErrorCode::SUCCESS)
+    {
+        DBUS_ERROR_DELAY_REPLY(static_cast<CCErrorCode>(errorCode));
+        return;
+    }
+
+    const QString iconAccessFilePath = UserIconFileHelper::resolveIconAccessPath(filepath, destFilePath);
     setIconFile(iconAccessFilePath);
     syncIconFileToFreedesktop(iconAccessFilePath);
     QDBusConnection::systemBus().send(message.createReply());

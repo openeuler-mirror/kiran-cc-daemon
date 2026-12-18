@@ -19,6 +19,7 @@
 #include <QSettings>
 #include "config.h"
 #include "lib/base/base.h"
+#include "lib/base/polkit-proxy.h"
 #include "plugin-i.h"
 #include "src/plugin_manager_adaptor.h"
 
@@ -37,6 +38,7 @@ namespace Kiran
 #define SESSION_DAEMON_SCHEMA_KEY_DISABLED_PLUGINS "disabled-plugins"
 
 #define SYSTEM_PLUGIN_CONFIG_NAME "plugin_options"
+#define AUTH_MANAGE_PLUGINS "com.kylinsec.kiran.system-daemon.manage-plugins"
 
 struct PluginMetaData
 {
@@ -81,38 +83,70 @@ void PluginManager::deactivatePlugins()
 
 void PluginManager::ActivatePlugin(const QString& id)
 {
+    CCErrorCode errorCode = CCErrorCode::SUCCESS;
+    if (!tryActivatePlugin(id, errorCode))
+    {
+        DBUS_ERROR_REPLY_AND_RET(errorCode);
+    }
+}
+
+void PluginManager::DeactivatePlugin(const QString& id)
+{
+    CCErrorCode errorCode = CCErrorCode::SUCCESS;
+    if (!tryDeactivatePlugin(id, errorCode))
+    {
+        DBUS_ERROR_REPLY_AND_RET(errorCode);
+    }
+}
+
+bool PluginManager::tryActivatePlugin(const QString& id, CCErrorCode& errorCode)
+{
     auto pluginInfo = m_plugins.value(id);
     if (!pluginInfo)
     {
-        DBUS_ERROR_REPLY_AND_RET(CCErrorCode::ERROR_PLUGIN_NOT_EXIST);
+        errorCode = CCErrorCode::ERROR_PLUGIN_NOT_EXIST;
+        return false;
     }
 
     if (pluginInfo->metaData.enabled)
     {
         KLOG_DEBUG() << "Plugin" << id << "already be activated.";
-        return;
+        return true;
     }
 
-    activatePlugin(pluginInfo);
+    if (!activatePlugin(pluginInfo))
+    {
+        errorCode = CCErrorCode::ERROR_CALL_FUNCTION_FAILED;
+        return false;
+    }
+
     pluginInfo->metaData.enabled = true;
+    return true;
 }
 
-void PluginManager::DeactivatePlugin(const QString& id)
+bool PluginManager::tryDeactivatePlugin(const QString& id, CCErrorCode& errorCode)
 {
     auto pluginInfo = m_plugins.value(id);
     if (!pluginInfo)
     {
-        DBUS_ERROR_REPLY_AND_RET(CCErrorCode::ERROR_PLUGIN_NOT_EXIST);
+        errorCode = CCErrorCode::ERROR_PLUGIN_NOT_EXIST;
+        return false;
     }
 
     if (!pluginInfo->metaData.enabled)
     {
         KLOG_DEBUG() << "Plugin" << id << "already is deactivated.";
-        return;
+        return true;
     }
 
-    deactivatePlugin(pluginInfo);
+    if (!deactivatePlugin(pluginInfo))
+    {
+        errorCode = CCErrorCode::ERROR_CALL_FUNCTION_FAILED;
+        return false;
+    }
+
     pluginInfo->metaData.enabled = false;
+    return true;
 }
 
 QStringList PluginManager::GetActivatedPlugins()
@@ -257,6 +291,38 @@ SystemPluginManager::SystemPluginManager(const QString& pluginDir) : PluginManag
             m_enabledPlugins.push_back(groupName);
         }
     }
+}
+
+CHECK_AUTH_WITH_1ARGS(SystemPluginManager,
+                      ActivatePlugin,
+                      activatePluginAuthenticated,
+                      AUTH_MANAGE_PLUGINS,
+                      const QString&)
+
+CHECK_AUTH_WITH_1ARGS(SystemPluginManager,
+                      DeactivatePlugin,
+                      deactivatePluginAuthenticated,
+                      AUTH_MANAGE_PLUGINS,
+                      const QString&)
+
+void SystemPluginManager::activatePluginAuthenticated(const QDBusMessage& message, const QString& id)
+{
+    CCErrorCode errorCode = CCErrorCode::SUCCESS;
+    if (!tryActivatePlugin(id, errorCode))
+    {
+        DBUS_ERROR_DELAY_REPLY_AND_RET(errorCode);
+    }
+    QDBusConnection::systemBus().send(message.createReply());
+}
+
+void SystemPluginManager::deactivatePluginAuthenticated(const QDBusMessage& message, const QString& id)
+{
+    CCErrorCode errorCode = CCErrorCode::SUCCESS;
+    if (!tryDeactivatePlugin(id, errorCode))
+    {
+        DBUS_ERROR_DELAY_REPLY_AND_RET(errorCode);
+    }
+    QDBusConnection::systemBus().send(message.createReply());
 }
 
 void SystemPluginManager::init()

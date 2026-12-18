@@ -116,6 +116,12 @@ QString CCError::getErrorDesc(CCErrorCode errorCode, bool attachErrorCode)
     case CCErrorCode::ERROR_ACCOUNTS_USER_UID_IN_SUBID_RANGE:
         errorDesc = tr("The specified user ID is in the subordinate user ID (subuid) range.");
         break;
+    case CCErrorCode::ERROR_ACCOUNTS_USER_FILE_TYPE_NQ_REGULAR:
+        errorDesc = tr("The file is not a regular file.");
+        break;
+    case CCErrorCode::ERROR_ACCOUNTS_USER_FILE_SIZE_TOO_BIG:
+        errorDesc = tr("The file is too large to be used as an icon.");
+        break;
     case CCErrorCode::ERROR_ACCOUNTS_USER_HOME_DIR_ALREADY_EXIST:
         errorDesc = tr("The specified home directory already exists, so it cannot be set as the home directory of this user. Please use the usermod command to modify it manually.");
         break;
@@ -386,6 +392,9 @@ QString CCError::getErrorDesc(CCErrorCode errorCode, bool attachErrorCode)
     case CCErrorCode::ERROR_ACCOUNTS_SPAWN_SYNC_FAILED:
     case CCErrorCode::ERROR_ACCOUNTS_SPAWN_EXIT_STATUS:
     case CCErrorCode::ERROR_ACCOUNTS_USER_UNKNOWN_CALLER_UID_1:
+    case CCErrorCode::ERROR_ACCOUNTS_USER_REPLACE_OUTPUT_STREAM:
+    case CCErrorCode::ERROR_ACCOUNTS_USER_SPAWN_READ_FILE_FAILED:
+    case CCErrorCode::ERROR_ACCOUNTS_USER_COPY_FILE_FAILED:
     case CCErrorCode::ERROR_ACCOUNTS_USER_GROUP_NOT_FOUND:
     case CCErrorCode::ERROR_DISPLAY_SAVE_CREATE_FILE_FAILED:
     case CCErrorCode::ERROR_DISPLAY_WRITE_CONF_FILE_FAILED:

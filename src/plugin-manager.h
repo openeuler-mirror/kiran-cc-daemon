@@ -15,8 +15,11 @@
 #pragma once
 
 #include <QDBusContext>
+#include <QDBusMessage>
+#include <QMap>
 #include <QObject>
 #include <QSharedPointer>
+#include "error-i.h"
 
 class PluginManagerAdaptor;
 class QGSettings;
@@ -39,14 +42,18 @@ public:
     void deactivatePlugins();
 
 public Q_SLOTS:  // DBUS接口
-    void ActivatePlugin(const QString& id);
-    void DeactivatePlugin(const QString& id);
+    virtual void ActivatePlugin(const QString& id);
+    virtual void DeactivatePlugin(const QString& id);
     QStringList GetActivatedPlugins();
     QStringList GetPlugins();
 
 protected:
     virtual void init();
     virtual bool pluginIsEnabled(const QString& pluginID) { return true; };
+
+    // 供子类鉴权通过后复用的实际启停逻辑
+    bool tryActivatePlugin(const QString& id, CCErrorCode& errorCode);
+    bool tryDeactivatePlugin(const QString& id, CCErrorCode& errorCode);
 
 private:
     void loadPlugins();
@@ -91,10 +98,17 @@ public:
     static void globalInit(const QString& pluginDir);
     static void globalDeinit() { delete m_instance; };
 
+public Q_SLOTS:
+    void ActivatePlugin(const QString& id) override;
+    void DeactivatePlugin(const QString& id) override;
+
 private:
     SystemPluginManager(const QString& pluginDir);
     virtual void init();
     virtual bool pluginIsEnabled(const QString& pluginID);
+
+    void activatePluginAuthenticated(const QDBusMessage& message, const QString& id);
+    void deactivatePluginAuthenticated(const QDBusMessage& message, const QString& id);
 
 private:
     static SystemPluginManager* m_instance;
