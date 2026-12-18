@@ -4,6 +4,8 @@ set(TARGET_NAME kiran-cc-test)
 
 file(GLOB_RECURSE TEST_H_FILES ./*.h)
 file(GLOB_RECURSE TEST_CPP_FILES ./*.cpp)
+list(FILTER TEST_H_FILES EXCLUDE REGEX "/health/")
+list(FILTER TEST_CPP_FILES EXCLUDE REGEX "/health/")
 
 gen_dbus_stub(
   ACCOUNTS
@@ -88,3 +90,7 @@ target_include_directories(
 target_link_libraries(${TARGET_NAME} PRIVATE ${GTEST_LIBRARIES} lib-base)
 
 add_test(NAME test COMMAND ${TARGET_NAME})
+
+if(build-session-daemon)
+  add_subdirectory(health)
+endif()
