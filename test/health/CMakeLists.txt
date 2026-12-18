@@ -1,4 +1,1 @@
-enable_testing()
-
-add_subdirectory(disk)
-add_subdirectory(memory)
+add_subdirectory(integration)
