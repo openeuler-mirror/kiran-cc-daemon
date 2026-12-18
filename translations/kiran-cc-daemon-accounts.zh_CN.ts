@@ -4,12 +4,12 @@
 <context>
     <name>Kiran::AccountsUtil</name>
     <message>
-        <location filename="../plugins/accounts/accounts-util.cpp" line="181"/>
+        <location filename="../plugins/accounts/accounts-util.cpp" line="206"/>
         <source> (%1, error code: 0x%2)</source>
         <translation> (%1，错误码：0x%2)</translation>
     </message>
     <message>
-        <location filename="../plugins/accounts/accounts-util.cpp" line="185"/>
+        <location filename="../plugins/accounts/accounts-util.cpp" line="210"/>
         <source> (error code: 0x%1)</source>
         <translation> (错误码：0x%1)</translation>
     </message>
