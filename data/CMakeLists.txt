@@ -151,6 +151,7 @@ install(
         ${PROJECT_SOURCE_DIR}/include/media-keys-i.h
         ${PROJECT_SOURCE_DIR}/include/keyboard-i.h
         ${PROJECT_SOURCE_DIR}/include/mouse-i.h
+        ${PROJECT_SOURCE_DIR}/include/touchscreen-i.h
         ${PROJECT_SOURCE_DIR}/include/power-i.h
         ${PROJECT_SOURCE_DIR}/include/touchpad-i.h
         ${PROJECT_SOURCE_DIR}/include/xsettings-i.h

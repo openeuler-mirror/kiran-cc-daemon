@@ -16,8 +16,20 @@
 
 #include "plugins/inputdevices/common/device-helper.h"
 
+#include <map>
+#include <set>
+
 namespace Kiran
 {
+struct XInputDeviceState
+{
+    bool has_touchscreen = false;
+    // 成功查询时有效，同时表示 XInput XI2.2 可用。
+    int xi_opcode = 0;
+    std::set<int> master_pointer_ids;
+    std::map<int, int> slave_to_master;
+};
+
 class XInputHelper
 {
 public:
@@ -33,6 +45,10 @@ public:
     static bool start_device_monitor();
     static void stop_device_monitor();
     static sigc::signal<void> &signal_device_changed();
+
+    // 一次 XIQueryDevice 查询得到直触设备状态、XI2 opcode、master pointer 集合和 slave->master 映射。
+    // 查询失败时返回 false，state 保持默认空状态。
+    static bool query_device_state(XInputDeviceState &state);
 
 private:
     static GdkFilterReturn on_xevent(GdkXEvent *gdk_event, GdkEvent *event, gpointer data);

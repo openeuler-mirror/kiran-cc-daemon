@@ -43,6 +43,11 @@ Name=TouchPad
 Description=TouchPad plugin
 Available=@enable-plugin-touchpad@
 
+[touchscreen]
+Name=Touchscreen
+Description=Touchscreen long press and cursor auto-hide
+Available=@enable-plugin-touchscreen@
+
 [xsettings]
 Name=XSettings
 Description=XSettings plugin

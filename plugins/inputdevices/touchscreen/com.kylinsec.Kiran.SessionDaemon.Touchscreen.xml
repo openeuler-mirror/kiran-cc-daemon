@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node xmlns:doc="http://www.freedesktop.org/dbus/1.0/doc.dtd">
+    <interface name="com.kylinsec.Kiran.SessionDaemon.Touchscreen">
+        <method name="Reset">
+            <description>Reset all properties to default value.</description>
+        </method>
+
+        <property name="has_touchscreen" type="b" access="read">
+            <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
+            <description>Whether a direct touch device is currently present.</description>
+        </property>
+        
+        <!-- Long press -->
+        <property name="hold_enabled" type="b" access="readwrite">
+            <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
+            <description>Enable or disable single finger long press.</description>
+        </property>
+
+        <property name="hold_delay" type="i" access="readwrite">
+            <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
+            <description>Milliseconds a single finger must stay still to trigger a hold.</description>
+        </property>
+
+        <property name="hold_tolerance" type="i" access="readwrite">
+            <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
+            <description>Maximum movement in pixels allowed while a hold is pending.</description>
+        </property>
+
+        <!-- Cursor auto hide -->
+        <property name="auto_hide" type="b" access="readwrite">
+            <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
+            <description>Hide the cursor when no external mouse is connected.</description>
+        </property>
+    </interface>
+</node>
