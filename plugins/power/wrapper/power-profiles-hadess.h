@@ -22,11 +22,11 @@ class PowerProfilesHadess : public PowerProfiles
 {
 public:
     PowerProfilesHadess();
-    virtual ~PowerProfilesHadess(){};
+    virtual ~PowerProfilesHadess() { KLOG_INFO("Destroy hadess profiles."); };
 
     virtual void init();
     virtual bool switch_profile(int32_t profile_mode);
-    virtual uint32_t hold_profile(int32_t profile_mode, const std::string &reason);
+    virtual bool hold_profile(int32_t profile_mode, const std::string &reason, uint32_t &cookie);
     virtual void release_profile(uint32_t cookie);
     virtual int32_t get_active_profile();
 
@@ -35,8 +35,5 @@ private:
     int32_t porfile_mode_str2enum(const std::string &profile_mode_str);
     void on_properties_changed(const Gio::DBus::Proxy::MapChangedProperties &changed_properties,
                                const std::vector<Glib::ustring> &invalidated_properties);
-
-private:
-    Glib::RefPtr<Gio::DBus::Proxy> profiles_proxy_;
 };
 }  // namespace Kiran

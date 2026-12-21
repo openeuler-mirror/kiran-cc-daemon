@@ -58,7 +58,21 @@ void PowerManager::init()
                                                  sigc::mem_fun(this, &PowerManager::on_name_acquired),
                                                  sigc::mem_fun(this, &PowerManager::on_name_lost));
 
-    this->profiles_->signal_active_profile_changed().connect(sigc::mem_fun(this, &PowerManager::on_active_profile_changed));
+    this->wrapper_manager_->signal_profiles_changed().connect(sigc::mem_fun(this, &PowerManager::on_profiles_changed));
+    this->bind_profiles();
+}
+
+void PowerManager::bind_profiles()
+{
+    this->profiles_conn_.disconnect();
+    this->profiles_ = this->wrapper_manager_->get_default_profiles();
+    this->profiles_conn_ = this->profiles_->signal_active_profile_changed().connect(sigc::mem_fun(this, &PowerManager::on_active_profile_changed));
+}
+
+void PowerManager::on_profiles_changed()
+{
+    this->bind_profiles();
+    this->ActiveProfileChanged_signal.emit(this->ActiveProfile_get());
 }
 
 void PowerManager::SetIdleAction(gint32 device,
@@ -329,7 +343,11 @@ void PowerManager::EnableChargeLowSaver(bool enabled, MethodInvocation& invocati
 
 void PowerManager::SwitchProfile(gint32 mode, MethodInvocation& invocation)
 {
-    this->ActiveProfile_set(mode);
+    if (!this->ActiveProfile_set(mode))
+    {
+        KLOG_ERROR("Failed to switch power profile to %d.", mode);
+        DBUS_ERROR_REPLY_AND_RET(CCErrorCode::ERROR_POWER_SWITCH_PROFILE_FAILED);
+    }
     invocation.ret();
 }
 

@@ -1134,6 +1134,10 @@ msgstr "设置触发行为失败。"
 msgid "Failed to set brightness."
 msgstr "设置亮度失败。"
 
+#: ../lib/base/error.cpp:418
+msgid "Failed to switch power profile."
+msgstr "切换电源模式失败。"
+
 #: ../lib/base/error.cpp:353
 msgid "The systeminfo type is invalid."
 msgstr "系统信息类型不合法。"

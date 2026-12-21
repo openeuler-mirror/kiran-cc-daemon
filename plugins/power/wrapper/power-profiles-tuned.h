@@ -22,14 +22,17 @@ class PowerProfilesTuned : public PowerProfiles
 {
 public:
     PowerProfilesTuned();
-    virtual ~PowerProfilesTuned(){};
+    virtual ~PowerProfilesTuned() { KLOG_INFO("Destroy tuned profiles."); };
 
     virtual void init();
     virtual bool switch_profile(int32_t profile_mode);
-    // 这里永远返回0，因为不支持hold操作
-    virtual uint32_t hold_profile(int32_t profile_mode, const std::string& reason);
-    // 不支持该操作，什么都不执行
-    virtual void release_profile(uint32_t cookie){};
+    /* tuned 的 D-Bus 接口只有 switch_profile / active_profile，没有 HoldProfile / ReleaseProfile。
+       因此这里不能建立可恢复的 hold：成功时直接切换到目标模式并返回 true，cookie 置 0，表示永久生效、没有 cookie；
+       失败返回 false。调用方不能按 hadess 的 cookie 语义去 release 并恢复到 hold 前的模式。
+       PowerSave 仅在 cookie > 0 时才会 release，所以 tuned 低电量切到节能后，充电恢复不会自动切回原模式。 */
+    virtual bool hold_profile(int32_t profile_mode, const std::string& reason, uint32_t &cookie);
+    // tuned 不支持 hold，没有 cookie 可释放，这里不执行任何操作，也不会恢复之前的电源模式
+    virtual void release_profile(uint32_t cookie);
     virtual int32_t get_active_profile();
 
 private:
@@ -38,8 +41,5 @@ private:
     void on_profile_signal(const Glib::ustring& sender_name,
                            const Glib::ustring& signal_name,
                            const Glib::VariantContainerBase& parameters);
-
-private:
-    Glib::RefPtr<Gio::DBus::Proxy> profiles_proxy_;
 };
 }  // namespace Kiran

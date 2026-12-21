@@ -414,6 +414,9 @@ std::string CCError::get_error_desc(CCErrorCode error_code, bool attach_error_co
     case CCErrorCode::ERROR_POWER_SET_BRIGHTNESS_FAILED:
         error_desc = _("Failed to set brightness.");
         break;
+    case CCErrorCode::ERROR_POWER_SWITCH_PROFILE_FAILED:
+        error_desc = _("Failed to switch power profile.");
+        break;
     case CCErrorCode::ERROR_SYSTEMINFO_TYPE_INVALID:
         error_desc = _("The systeminfo type is invalid.");
         break;

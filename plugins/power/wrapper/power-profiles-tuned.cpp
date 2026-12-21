@@ -21,43 +21,45 @@ namespace Kiran
 #define PROFILES_TUNED_MODE_BALANCED "balanced"
 #define PROFILES_TUNED_MODE_PERFORMANCE "throughput-performance"
 
-#define PROFILES_TUNED_DBUS_NAME "com.redhat.tuned"
-#define PROFILES_TUNED_DBUS_OBJECT_PATH "/Tuned"
-#define PROFILES_TUNED_DBUS_INTERFACE "com.redhat.tuned.control"
-
-PowerProfilesTuned::PowerProfilesTuned()
+PowerProfilesTuned::PowerProfilesTuned() : PowerProfiles(POWER_PROFILES_BACKEND_TUNED)
 {
-    try
-    {
-        this->profiles_proxy_ = Gio::DBus::Proxy::create_for_bus_sync(Gio::DBus::BUS_TYPE_SYSTEM,
-                                                                      PROFILES_TUNED_DBUS_NAME,
-                                                                      PROFILES_TUNED_DBUS_OBJECT_PATH,
-                                                                      PROFILES_TUNED_DBUS_INTERFACE);
-    }
-    catch (const Glib::Error &e)
-    {
-        KLOG_WARNING("Failed to create bus sync: %s", e.what().c_str());
-        return;
-    }
 }
 
 void PowerProfilesTuned::init()
 {
+    if (!this->profiles_proxy_)
+    {
+        KLOG_ERROR("Tuned power profiles proxy is unavailable.");
+        return;
+    }
     this->profiles_proxy_->signal_signal().connect(sigc::mem_fun(this, &PowerProfilesTuned::on_profile_signal));
 }
 
 bool PowerProfilesTuned::switch_profile(int32_t profile_mode)
 {
-    auto retval = this->hold_profile(profile_mode, std::string());
-    return (retval >= 0);
+    if (!this->profiles_proxy_)
+    {
+        KLOG_ERROR("Failed to switch tuned power profile: proxy is unavailable.");
+        return false;
+    }
+
+    uint32_t cookie = 0;
+    return this->hold_profile(profile_mode, std::string(), cookie);
 }
 
-uint32_t PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::string &)
+bool PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::string &, uint32_t &cookie)
 {
-    RETURN_VAL_IF_FALSE(this->profiles_proxy_, 0);
+    cookie = 0;
+    if (!this->profiles_proxy_)
+    {
+        KLOG_ERROR("Failed to switch tuned power profile: proxy is unavailable.");
+        return false;
+    }
 
     auto profile_mode_str = this->porfile_mode_enum2str(profile_mode);
-    KLOG_DEBUG("Hold power active profile to %s.", profile_mode_str.c_str());
+    // tuned 不支持 hold，这里实际调用 switch_profile，成功后模式会一直保持，直到再次切换
+    KLOG_INFO("Tuned does not support HoldProfile, switch power profile to %s permanently and return success without hold cookie. Previous profile cannot be restored by ReleaseProfile.",
+               profile_mode_str.c_str());
 
     try
     {
@@ -72,22 +74,29 @@ uint32_t PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::strin
 
         if (!successed)
         {
-            KLOG_WARNING("Failed to call switch_profile: %s.", reason.c_str());
-            return -1;
+            KLOG_ERROR("Failed to call switch_profile: %s.", reason.c_str());
+            return false;
         }
     }
     catch (const Glib::Error &e)
     {
-        KLOG_WARNING("Failed to call switch_profile: %s", e.what().c_str());
-        return -1;
+        KLOG_ERROR("Failed to call switch_profile: %s", e.what().c_str());
+        return false;
     }
     catch (const std::exception &e)
     {
-        KLOG_WARNING("Failed to call switch_profile: %s", e.what());
-        return -1;
+        KLOG_ERROR("Failed to call switch_profile: %s", e.what());
+        return false;
     }
 
-    return 0;
+    // 切换成功，但 tuned 没有 hold cookie
+    return true;
+}
+
+void PowerProfilesTuned::release_profile(uint32_t cookie)
+{
+    // tuned 不支持 hold，没有 cookie 可释放，这里不执行任何操作，也不会恢复之前的电源模式
+    KLOG_INFO("Tuned does not support ReleaseProfile, ignore cookie %u and keep the current power profile.", cookie);
 }
 
 int32_t PowerProfilesTuned::get_active_profile()
