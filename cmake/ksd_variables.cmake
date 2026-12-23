@@ -65,6 +65,9 @@ set(enable-plugin-network
 set(enable-plugin-clipboard
     "false"
     CACHE STRING "Enable plugin clipboard")
+set(enable-plugin-health
+    "true"
+    CACHE STRING "Enable plugin health")
 
 # Determine the platform.
 if("${CMAKE_SYSTEM_NAME}" STREQUAL "Darwin")
