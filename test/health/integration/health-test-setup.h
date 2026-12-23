@@ -12,24 +12,10 @@
  * Author:    gaobo <gaobo@kylinsec.com.cn>
  */
 
-#include "disk-space-plugin.h"
-#include <QTranslator>
-#include "config.h"
-#include "disk-space-manager.h"
-#include "lib/base/misc-utils.h"
+#pragma once
 
-namespace Kiran
-{
-void DiskSpaceMonitorPlugin::activate()
-{
-    m_translator = MiscUtils::installTranslator(QString("%1-%2").arg(PROJECT_NAME).arg("disk-space"));
-    DiskSpaceManager::globalInit();
-}
+/** 准备隔离环境：mount namespace、测试 fstab、FUSE、私有总线、假通知服务与测试环境变量 */
+int setUpHealthTestEnvironment();
 
-void DiskSpaceMonitorPlugin::deactivate()
-{
-    DiskSpaceManager::globalDeinit();
-    MiscUtils::removeTranslator(m_translator);
-    m_translator = nullptr;
-}
-}  // namespace Kiran
+/** 清理隔离环境：结束时回收辅助进程和被收养的子进程、卸载 FUSE、删除临时目录 */
+void cleanUpHealthTestEnvironment();

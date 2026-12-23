@@ -1,5 +1,0 @@
-{
-    "id": "disk-space",
-    "description": "Low disk space monitoring (LDSM)",
-    "enabled": true
-}

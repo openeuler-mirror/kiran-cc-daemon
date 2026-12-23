@@ -14,7 +14,9 @@
 
 #pragma once
 
+#include <QList>
 #include <QObject>
+#include <QPair>
 #include <QSharedPointer>
 #include <QString>
 
@@ -24,23 +26,32 @@ typedef struct _NotifyNotification NotifyNotification;
 namespace Kiran
 {
 
-/** Low-disk alert via libnotify; m_notification uses QSharedPointer + g_object_unref */
-class LowDiskSpaceNotifier : public QObject
+/**
+ * @brief 桌面通知封装（libnotify）
+ *
+ * 提供通知展示、关闭和 action/closed 事件转发，通知应用名为 kiran-cc-daemon。
+ */
+class DesktopNotifier : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit LowDiskSpaceNotifier(QObject* parent = nullptr);
+    explicit DesktopNotifier(QObject* parent = nullptr);
+    ~DesktopNotifier() override;
 
-    bool show(bool showAnalyze, qint64 freeBytes, const QString& volumeName, const QString& mountPath);
+    /** timeoutMs 为 0 时不自动关闭；actions 元素为 <动作ID, 显示文本> */
+    bool show(const QString& title,
+              const QString& body,
+              const QString& icon,
+              int timeoutMs,
+              const QList<QPair<QString, QString>>& actions = QList<QPair<QString, QString>>());
 
     bool hasActiveNotification() const;
+    void close();
 
 signals:
-    void response(bool launchedAnalyzer, const QString& mountPath);
-
-private slots:
-    void emitResponse(bool launchedAnalyzer);
+    void actionTriggered(const QString& action);
+    void notificationClosed();
 
 private:
     static void onNotificationClosed(NotifyNotification* notification, void* userData);
@@ -48,8 +59,8 @@ private:
     bool ensureNotifyInit();
 
     QSharedPointer<NotifyNotification> m_notification;
-    QString m_mountPath;
-    bool m_responseSent = false;
+    quint64 m_generation = 0;
+    bool m_notificationHandled = false;
 };
 
 }  // namespace Kiran

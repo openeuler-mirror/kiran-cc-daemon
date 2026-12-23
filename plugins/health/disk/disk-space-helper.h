@@ -15,6 +15,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QObject>
 #include <QString>
 #include <QStringList>
 #include <sys/statvfs.h>
@@ -22,31 +23,58 @@
 
 #include <QtGlobal>
 
+class QGSettings;
+
 namespace Kiran
 {
+
+/** disk 子插件配置 */
+class DiskConfig : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit DiskConfig(QObject* parent = nullptr);
+
+    bool getEnabled() const { return m_enabled; }
+    int getCheckIntervalSeconds() const { return m_checkIntervalSeconds; }
+    double getFreePercentNotify() const { return m_freePercentNotify; }
+    double getFreePercentNotifyAgain() const { return m_freePercentNotifyAgain; }
+    qint64 getFreeSizeBytes() const { return m_freeSizeBytes; }
+    qint64 getMinNotifyIntervalSeconds() const { return m_minNotifyIntervalSeconds; }
+    const QStringList& getIgnorePaths() const { return m_ignorePaths; }
+
+signals:
+    void changed();
+
+private slots:
+    void onSettingsChanged(const QString& key);
+
+private:
+    void init();
+    void load();
+    QGSettings* m_settings = nullptr;
+
+    bool m_enabled;
+    double m_freePercentNotify;
+    double m_freePercentNotifyAgain;
+    qint64 m_freeSizeBytes;
+    qint64 m_minNotifyIntervalSeconds;
+    QStringList m_ignorePaths;
+    int m_checkIntervalSeconds;
+};
+
 namespace DiskSpaceHelper
 {
 
 constexpr qint64 kGiB = 1024LL * 1024 * 1024;
 
-/**
- * @brief 判断挂载是否为虚拟挂载
- * @param buf statvfs 结构体
- * @return true 表示是虚拟挂载，不参与低空间判断
- */
 inline bool mountIsVirtual(const struct statvfs& buf)
 {
     return buf.f_blocks == 0;
 }
 
-/**
- * @brief 判断挂载是否有足够空间
- * @param buf statvfs 结构体
- * @param freePercentNotify 空闲百分比阈值
- * @param freeSizeGbNoNotify 空闲字节数豁免阈值（GiB）
- * @return true 表示空间充足，无需告警
- */
-inline bool mountHasEnoughSpace(const struct statvfs& buf, double freePercentNotify, int freeSizeGbNoNotify)
+inline bool mountHasEnoughSpace(const struct statvfs& buf, double freePercentNotify, qint64 freeSizeBytes)
 {
     if (buf.f_blocks == 0)
         return true;
@@ -54,31 +82,16 @@ inline bool mountHasEnoughSpace(const struct statvfs& buf, double freePercentNot
     if (freeFrac > freePercentNotify)
         return true;
     const qint64 availBytes = static_cast<qint64>(buf.f_frsize) * static_cast<qint64>(buf.f_bavail);
-    if (availBytes > static_cast<qint64>(freeSizeGbNoNotify) * kGiB)
+    if (availBytes > freeSizeBytes)
         return true;
     return false;
 }
 
-/**
- * @brief 判断挂载路径是否在忽略列表中
- * @param path 挂载路径
- * @param ignorePaths 忽略路径列表
- * @return true 表示路径在忽略列表中（精确匹配）
- */
 inline bool mountPathInIgnoreList(const QString& path, const QStringList& ignorePaths)
 {
     return ignorePaths.contains(path);
 }
 
-/**
- * @brief 规范化空闲百分比配置值
- * @param v 输入值
- * @param fallback 回退默认值
- * @param out 输出值
- * @return true 表示输入值有效，false 表示使用了回退值
- *
- * 有效范围为 [0, 1)，即允许 0 但拒绝 1
- */
 inline bool normalizeFreePercentInOpen01(double v, double fallback, double* out)
 {
     if (v >= 0.0 && v < 1.0)
@@ -91,11 +104,6 @@ inline bool normalizeFreePercentInOpen01(double v, double fallback, double* out)
 }
 
 /**
- * @brief 判断值是否在给定的字符串集合中
- * @param value 待判断的值
- * @param set 字符串集合（以 nullptr 结尾）
- * @return true 表示值在集合中
- *
  * 匹配规则：
  * - 精确匹配返回 true
  * - 若集合项以 "/dev/" 开头，则支持前缀匹配
@@ -115,9 +123,6 @@ inline bool isInSet(const QByteArray& value, const char* const* set)
     return false;
 }
 
-/**
- * @brief 通知判断的输入参数
- */
 struct NotifyCheckInput
 {
     bool hasRecord = false;            // 是否有历史通知记录
@@ -126,12 +131,9 @@ struct NotifyCheckInput
     struct statvfs currentBuf {};      // 当前快照
     time_t currentTime = 0;            // 当前时间
     double notifyAgainThreshold = 0.0; // free-percent-notify-again 阈值
-    int minNotifyPeriodMinutes = 0;    // 最小通知间隔（分钟）
+    qint64 minNotifyIntervalSeconds = 0;  // 最小通知间隔（秒）
 };
 
-/**
- * @brief 通知判断的结果
- */
 struct NotifyCheckResult
 {
     bool shouldNotify = false;        // 是否应该弹出通知
@@ -141,15 +143,11 @@ struct NotifyCheckResult
 };
 
 /**
- * @brief 判断是否应该弹出低空间通知
- * @param input 通知判断输入参数
- * @return 通知判断结果
- *
  * 判断逻辑：
  * 1. 无历史记录 -> 首次通知
  * 2. 有历史记录：
  *    - 空闲比例相对上次快照再降超过 notifyAgainThreshold -> 检查时间间隔
- *      - 距上次通知超过 minNotifyPeriodMinutes -> 弹窗
+ *      - 距上次通知超过 minNotifyIntervalSeconds -> 弹窗
  *      - 否则 -> 不弹窗但更新快照
  *    - 空闲比例再降不足 -> 不弹窗，不更新快照
  */
@@ -199,7 +197,7 @@ inline NotifyCheckResult checkShouldNotify(const NotifyCheckInput& input)
 
     // 空闲比例再降超过阈值：检查时间间隔
     const double elapsedSeconds = difftime(input.currentTime, input.lastNotifyTime);
-    const double minIntervalSeconds = static_cast<double>(input.minNotifyPeriodMinutes) * 60.0;
+    const double minIntervalSeconds = static_cast<double>(input.minNotifyIntervalSeconds);
 
     if (elapsedSeconds > minIntervalSeconds)
     {

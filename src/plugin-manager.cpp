@@ -40,6 +40,32 @@ namespace Kiran
 #define SYSTEM_PLUGIN_CONFIG_NAME "plugin_options"
 #define AUTH_MANAGE_PLUGINS "com.kylinsec.kiran.system-daemon.manage-plugins"
 
+namespace
+{
+constexpr char kLegacyDiskSpacePluginId[] = "disk-space";
+constexpr char kHealthPluginId[] = "health";
+
+/* disk-space 是 health 的旧插件 ID，配置和调用中沿用旧 ID 时统一映射为 health */
+QString mapPluginId(const QString& pluginId)
+{
+    if (pluginId == QLatin1String(kLegacyDiskSpacePluginId))
+        return QLatin1String(kHealthPluginId);
+    return pluginId;
+}
+
+QStringList mapPluginIds(const QStringList& pluginIds)
+{
+    QStringList mappedPluginIds;
+    for (const auto& pluginId : pluginIds)
+    {
+        const QString mappedPluginId = mapPluginId(pluginId);
+        if (!mappedPluginIds.contains(mappedPluginId))
+            mappedPluginIds.append(mappedPluginId);
+    }
+    return mappedPluginIds;
+}
+}  // namespace
+
 struct PluginMetaData
 {
     PluginMetaData() : enabled(false) {}
@@ -101,7 +127,8 @@ void PluginManager::DeactivatePlugin(const QString& id)
 
 bool PluginManager::tryActivatePlugin(const QString& id, CCErrorCode& errorCode)
 {
-    auto pluginInfo = m_plugins.value(id);
+    const QString pluginId = mapPluginId(id);
+    auto pluginInfo = m_plugins.value(pluginId);
     if (!pluginInfo)
     {
         errorCode = CCErrorCode::ERROR_PLUGIN_NOT_EXIST;
@@ -110,7 +137,7 @@ bool PluginManager::tryActivatePlugin(const QString& id, CCErrorCode& errorCode)
 
     if (pluginInfo->metaData.enabled)
     {
-        KLOG_DEBUG() << "Plugin" << id << "already be activated.";
+        KLOG_DEBUG() << "Plugin" << pluginId << "already be activated.";
         return true;
     }
 
@@ -126,7 +153,8 @@ bool PluginManager::tryActivatePlugin(const QString& id, CCErrorCode& errorCode)
 
 bool PluginManager::tryDeactivatePlugin(const QString& id, CCErrorCode& errorCode)
 {
-    auto pluginInfo = m_plugins.value(id);
+    const QString pluginId = mapPluginId(id);
+    auto pluginInfo = m_plugins.value(pluginId);
     if (!pluginInfo)
     {
         errorCode = CCErrorCode::ERROR_PLUGIN_NOT_EXIST;
@@ -135,7 +163,7 @@ bool PluginManager::tryDeactivatePlugin(const QString& id, CCErrorCode& errorCod
 
     if (!pluginInfo->metaData.enabled)
     {
-        KLOG_DEBUG() << "Plugin" << id << "already is deactivated.";
+        KLOG_DEBUG() << "Plugin" << pluginId << "already is deactivated.";
         return true;
     }
 
@@ -237,8 +265,8 @@ void SessionPluginManager::globalInit(const QString& pluginDir)
 SessionPluginManager::SessionPluginManager(const QString& pluginDir) : PluginManager(pluginDir)
 {
     m_sessionSettings = new QGSettings(SESSION_DAEMON_SCHAME_ID, "", this);
-    m_enabledPlugins = m_sessionSettings->get(SESSION_DAEMON_SCHEMA_KEY_ENABLED_PLUGINS).toStringList();
-    auto disabledPlugins = m_sessionSettings->get(SESSION_DAEMON_SCHEMA_KEY_DISABLED_PLUGINS).toStringList();
+    m_enabledPlugins = mapPluginIds(m_sessionSettings->get(SESSION_DAEMON_SCHEMA_KEY_ENABLED_PLUGINS).toStringList());
+    auto disabledPlugins = mapPluginIds(m_sessionSettings->get(SESSION_DAEMON_SCHEMA_KEY_DISABLED_PLUGINS).toStringList());
     for (auto disabledPlugin : disabledPlugins)
     {
         m_enabledPlugins.removeAll(disabledPlugin);

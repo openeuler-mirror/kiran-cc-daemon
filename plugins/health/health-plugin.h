@@ -14,23 +14,40 @@
 
 #pragma once
 
+#include <functional>
+
+#include "health-test-interface.h"
 #include "plugin-i.h"
 
 class QTranslator;
 
 namespace Kiran
 {
-class DiskSpaceMonitorPlugin : public QObject, public IPlugin
+class DiskSpaceManager;
+class MemoryMonitor;
+
+class HealthPlugin : public QObject, public IPlugin, public IHealthTestInterface
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID IPLUGIN_IID FILE "disk-space.json")
-    Q_INTERFACES(Kiran::IPlugin)
+    Q_PLUGIN_METADATA(IID IPLUGIN_IID FILE "health.json")
+    Q_INTERFACES(Kiran::IPlugin Kiran::IHealthTestInterface)
 
 public:
+    HealthPlugin();
     void activate() override;
     void deactivate() override;
 
+    void setMemorySampleReader(MemorySampleReader reader) override;
+    void setWallClock(WallClock clock) override;
+
 private:
+    static bool defaultMemorySampleReader(MemorySample* sample, QString* error);
+    static time_t defaultWallClock();
+
     QTranslator* m_translator = nullptr;
+    DiskSpaceManager* m_diskManager = nullptr;
+    MemoryMonitor* m_memoryMonitor = nullptr;
+    MemorySampleReader m_memorySampleReader;
+    WallClock m_wallClock;
 };
 }  // namespace Kiran
