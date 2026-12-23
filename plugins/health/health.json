@@ -1,0 +1,5 @@
+{
+    "id": "health",
+    "description": "System health monitoring",
+    "enabled": true
+}
