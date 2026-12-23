@@ -16,6 +16,8 @@
 
 #include <QTranslator>
 
+#include <chrono>
+#include <ctime>
 #include <utility>
 
 #include "config.h"
@@ -25,6 +27,28 @@
 
 namespace Kiran
 {
+HealthPlugin::HealthPlugin()
+{
+    m_memorySampleReader = defaultMemorySampleReader;
+    m_wallClock = defaultWallClock;
+}
+
+bool HealthPlugin::defaultMemorySampleReader(MemorySample* sample, QString* error)
+{
+    if (!readMemoryInfo(QStringLiteral("/proc/meminfo"), &sample->info, error))
+        return false;
+
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now().time_since_epoch());
+    sample->now = now.count();
+    return true;
+}
+
+time_t HealthPlugin::defaultWallClock()
+{
+    return std::time(nullptr);
+}
+
 void HealthPlugin::activate()
 {
     m_translator = MiscUtils::installTranslator(QString("%1-%2").arg(PROJECT_NAME).arg("health"));
@@ -37,11 +61,18 @@ void HealthPlugin::activate()
 
 void HealthPlugin::setMemorySampleReader(MemorySampleReader reader)
 {
+    /* 空回调不生效，保留当前实现 */
+    if (!reader)
+        return;
+
     m_memorySampleReader = std::move(reader);
 }
 
 void HealthPlugin::setWallClock(WallClock clock)
 {
+    if (!clock)
+        return;
+
     m_wallClock = std::move(clock);
 }
 

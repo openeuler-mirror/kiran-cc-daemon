@@ -33,6 +33,7 @@ private slots:
     void testRuntimeToggle();
     void testPluginDeactivate();
     void testRepeatedActivateDeactivate();
+    void testEmptyInjectedCallbacksIgnored();
 };
 
 using namespace HealthTestData;
@@ -132,7 +133,7 @@ void TestHealthPlugin::testStartupDisabled()
 }
 
 /*
- * SI-04、SI-21：运行中启停，磁盘停用关闭活动通知，两个子插件互不影响。
+ * SI-04、SI-21：运行中启停，停用关闭活动通知，两个子插件互不影响。
  * 磁盘检查间隔为 10 秒（硬下限）：停用后的静默观察等待一个完整周期；
  * 内存周期为 1 秒：观察窗口 1.5 秒。
  */
@@ -143,9 +144,11 @@ void TestHealthPlugin::testRuntimeToggle()
     // 内存首次低内存提示
     writeMemorySample(200, 0);
     QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 1, 3000);
+    const int memoryId = notifyRecords().first().id;
 
     // 停用内存：写入若仍在运行必然再次提示的样本（150 MiB、距上次 370 秒）
     m_env->setMemoryEnabled(false);
+    QTRY_VERIFY_WITH_TIMEOUT(closedNotificationIds().contains(memoryId), 3000);
     QTest::qWait(300);
     writeMemorySample(150, 370);
     QTest::qWait(1500);
@@ -236,6 +239,19 @@ void TestHealthPlugin::testRepeatedActivateDeactivate()
     QTest::qWait(10500);
     QCOMPARE(notifyCount(), 6);
     QCOMPARE(closedNotificationIds().size(), 6);
+}
+
+/* 空回调被忽略，插件沿用已有注入实现完成激活 */
+void TestHealthPlugin::testEmptyInjectedCallbacksIgnored()
+{
+    m_health->setMemorySampleReader({});
+    m_health->setWallClock({});
+    writeMemorySample(40, 0);
+    writeDiskState(kLowBavail);
+
+    startPlugin();
+    QTest::qWait(200);
+    QVERIFY(m_active);
 }
 
 QObject *createHealthPluginTest()

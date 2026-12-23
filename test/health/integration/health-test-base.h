@@ -25,7 +25,7 @@ class QPluginLoader;
 namespace Kiran
 {
 class IPlugin;
-class IHealthPlugin;
+class IHealthTestInterface;
 }  // namespace Kiran
 
 namespace HealthTestData
@@ -77,6 +77,6 @@ protected:
     QPluginLoader *m_loader = nullptr;
     QObject *m_object = nullptr;
     Kiran::IPlugin *m_plugin = nullptr;
-    Kiran::IHealthPlugin *m_health = nullptr;
+    Kiran::IHealthTestInterface *m_health = nullptr;
     bool m_active = false;
 };

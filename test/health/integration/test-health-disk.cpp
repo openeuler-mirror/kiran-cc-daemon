@@ -30,6 +30,7 @@ private slots:
     void testDiskMultipleMounts();
     void testDiskActionBeforeClosed();
     void testDiskActions();
+    void testDiskDuplicateAction();
     void testDiskMountDisappear();
     void testDiskIgnorePaths();
     void testDiskAbsoluteExemption();
@@ -201,6 +202,26 @@ void TestHealthDisk::testDiskActions()
     triggerDiskCheck();
     QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 3, 3000);
     QVERIFY(notifyRecords().last().id > secondId);
+}
+
+/* 同一通知的 analyze 动作连续到达两次，只启动一次分析器 */
+void TestHealthDisk::testDiskDuplicateAction()
+{
+    QFile::remove(m_env->analyzerOutPath());
+
+    startPlugin();
+    writeDiskState(kLowBavail);
+    triggerDiskCheck();
+    QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 1, 3000);
+
+    QString error;
+    QVERIFY2(m_env->emitActionTwice(notifyRecords().first().id, QStringLiteral("analyze"), &error),
+             qPrintable(error));
+    QTest::qWait(800);
+
+    QString analyzerArgument;
+    QVERIFY(readAnalyzerArgument(&analyzerArgument));
+    QCOMPARE(analyzerArgument, m_env->mountPathA());
 }
 
 /* SI-20：挂载消失后清理记录，重新挂载后再次通知 */

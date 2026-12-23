@@ -28,8 +28,11 @@ private slots:
     void testMemoryTimeline();
     void testMemoryNotificationRetry();
     void testMemoryParsingFallback();
+    void testMemoryZeroMemAvailable();
     void testMemoryThresholds();
     void testMemoryNotifyBoundaries();
+    void testMemoryRecoveryThreshold();
+    void testMemoryRecoveryConfigFallback();
 };
 
 void TestHealthMemory::initTestCase()
@@ -158,6 +161,22 @@ void TestHealthMemory::testMemoryParsingFallback()
     QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 2, 3000);
 }
 
+/* MemAvailable 存在且为 0 时按真实采样值处理，不按缺失估算 */
+void TestHealthMemory::testMemoryZeroMemAvailable()
+{
+    startPlugin();
+
+    writeMeminfoContent("MemTotal:        2097152 kB\n"
+                        "MemAvailable:          0 kB\n"
+                        "MemFree:               0 kB\n"
+                        "Buffers:               0 kB\n"
+                        "Cached:           524288 kB\n"
+                        "SReclaimable:          0 kB\n",
+                        0);
+    triggerMemoryCheck();
+    QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 1, 3000);
+}
+
 /* 阈值取 max(总量百分比, warning-mb 下限) */
 void TestHealthMemory::testMemoryThresholds()
 {
@@ -220,6 +239,70 @@ void TestHealthMemory::testMemoryNotifyBoundaries()
     writeMemorySample(108, 700);
     triggerMemoryCheck();
     QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 3, 3000);
+}
+
+/* 512 MiB 机器：告警线取 warning-mb，恢复线为告警线加配置的比例差值 */
+void TestHealthMemory::testMemoryRecoveryThreshold()
+{
+    writeMemoryTotalAndAvailable(512, 190, 0);
+    startPlugin();
+    QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 1, 3000);
+
+    // 210 MiB 高于告警线 200 MiB，低于恢复线 225.6 MiB，保持已通知状态
+    writeMemoryTotalAndAvailable(512, 210, 5);
+    triggerMemoryCheck();
+    QTest::qWait(300);
+    QCOMPARE(notifyCount(), 1);
+
+    // 再次低于阈值：状态未清除且下降不足 2%，不重复提示
+    writeMemoryTotalAndAvailable(512, 180, 10);
+    triggerMemoryCheck();
+    QTest::qWait(300);
+    QCOMPARE(notifyCount(), 1);
+
+    // 230 MiB 高于恢复线，清除状态
+    writeMemoryTotalAndAvailable(512, 230, 20);
+    triggerMemoryCheck();
+    QTest::qWait(300);
+    QCOMPARE(notifyCount(), 1);
+
+    // 再次低内存按首次提示
+    writeMemoryTotalAndAvailable(512, 180, 30);
+    triggerMemoryCheck();
+    QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 2, 3000);
+}
+
+/* recover-percent 不大于 warning-percent 时，回退到 warning-percent 加默认差值 */
+void TestHealthMemory::testMemoryRecoveryConfigFallback()
+{
+    m_env->setMemoryDouble(QStringLiteral("warning-percent"), 0.20);
+    m_env->setMemoryDouble(QStringLiteral("recover-percent"), 0.10);
+    writeMemoryTotalAndAvailable(1024, 200, 0);
+    startPlugin();
+    QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 1, 3000);
+
+    // 220 MiB 高于告警线 204.8 MiB，低于回退后的恢复线 256 MiB，保持已通知状态
+    writeMemoryTotalAndAvailable(1024, 220, 5);
+    triggerMemoryCheck();
+    QTest::qWait(300);
+    QCOMPARE(notifyCount(), 1);
+
+    // 再次低于阈值：状态未清除且下降不足 2%，不重复提示
+    writeMemoryTotalAndAvailable(1024, 190, 10);
+    triggerMemoryCheck();
+    QTest::qWait(300);
+    QCOMPARE(notifyCount(), 1);
+
+    // 260 MiB 高于恢复线，清除状态
+    writeMemoryTotalAndAvailable(1024, 260, 20);
+    triggerMemoryCheck();
+    QTest::qWait(300);
+    QCOMPARE(notifyCount(), 1);
+
+    // 再次低内存按首次提示
+    writeMemoryTotalAndAvailable(1024, 190, 30);
+    triggerMemoryCheck();
+    QTRY_VERIFY_WITH_TIMEOUT(notifyCount() == 2, 3000);
 }
 
 QObject *createHealthMemoryTest()

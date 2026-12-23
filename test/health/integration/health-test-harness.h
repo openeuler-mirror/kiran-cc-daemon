@@ -21,7 +21,7 @@
 
 #include <ctime>
 
-#include "health-plugin-i.h"
+#include "health-test-interface.h"
 
 class QGSettings;
 
@@ -76,6 +76,7 @@ public:
     void setDiskDouble(const QString &key, double value);
     void setDiskStringList(const QString &key, const QStringList &value);
     void setMemoryInt(const QString &key, int value);
+    void setMemoryDouble(const QString &key, double value);
     QVariant setting(const QString &schema, const QString &key) const;
     QStringList settingKeys(const QString &schema) const;
     void triggerDiskCheck();
@@ -87,6 +88,7 @@ public:
     bool closedIds(QList<int> *ids, QString *error = nullptr) const;
     bool setNotifierReject(bool reject, QString *error = nullptr);
     bool emitAction(int id, const QString &action, QString *error = nullptr);
+    bool emitActionTwice(int id, const QString &action, QString *error = nullptr);
     bool emitClosed(int id, int reason, QString *error = nullptr);
 
     void ensureMounted();

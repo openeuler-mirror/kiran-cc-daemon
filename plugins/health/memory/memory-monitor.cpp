@@ -14,7 +14,6 @@
 
 #include "memory-monitor.h"
 
-#include <QGSettings>
 #include <QTimer>
 #include <qt5-log-i.h>
 
@@ -27,10 +26,6 @@ namespace Kiran
 
 namespace
 {
-constexpr char kSchemaId[] = "com.kylinsec.kiran.health.memory";
-constexpr int kDefaultIntervalSeconds = 5;
-constexpr int kMinIntervalSeconds = 1;
-constexpr int kMaxIntervalSeconds = 3600;
 constexpr qint64 kFailureLogInterval = 60;
 
 QString formatSize(quint64 bytes)
@@ -51,25 +46,12 @@ QString formatSize(quint64 bytes)
 MemoryMonitor::MemoryMonitor(MemorySampleReader reader, QObject *parent) : QObject(parent), m_reader(std::move(reader))
 {
     m_clock.start();
-    if (!m_reader)
-    {
-        m_reader = [this](MemorySample *sample, QString *error)
-        {
-            if (!readMemoryInfo(&sample->info, error))
-                return false;
-            sample->now = m_clock.elapsed() / 1000;
-            return true;
-        };
-    }
 
-    m_settings = new QGSettings(QByteArray(kSchemaId), QByteArray(), this);
     m_timer = new QTimer(this);
     m_notifier = new DesktopNotifier(this);
 
     connect(m_timer, &QTimer::timeout, this, &MemoryMonitor::onTimerTick);
-    connect(m_settings, &QGSettings::changed, this, &MemoryMonitor::onSettingsChanged);
-
-    reloadSettings();
+    connect(&m_config, &MemoryConfig::changed, this, &MemoryMonitor::onConfigChanged);
 }
 
 MemoryMonitor::~MemoryMonitor() = default;
@@ -91,13 +73,14 @@ void MemoryMonitor::stop()
 
     m_running = false;
     m_timer->stop();
+    m_notifier->close();
     resetState();
     KLOG_INFO() << "memory-monitor: stop monitor";
 }
 
 void MemoryMonitor::applyEnabledState()
 {
-    if (m_running && m_enabled)
+    if (isMonitoring())
     {
         restartTimer();
         checkMemory();
@@ -105,76 +88,19 @@ void MemoryMonitor::applyEnabledState()
     else
     {
         m_timer->stop();
+        m_notifier->close();
         resetState();
     }
 }
 
-void MemoryMonitor::reloadSettings()
+bool MemoryMonitor::isMonitoring() const
 {
-    const MemoryPolicy::Config defaults;
-    MemoryPolicy::Config config;
-
-    auto readPercent = [this](const QString &key, double fallback) -> double
-    {
-        const QVariant value = m_settings->get(key);
-        if (!value.isValid())
-            return fallback;
-
-        const double percent = value.toDouble();
-        if (percent <= 0.0 || percent >= 1.0)
-        {
-            KLOG_WARNING() << "memory-monitor: invalid" << key << percent << ", fallback" << fallback;
-            return fallback;
-        }
-        return percent;
-    };
-
-    auto readInt = [this](const QString &key, int fallback, int min, int max) -> int
-    {
-        const QVariant value = m_settings->get(key);
-        if (!value.isValid())
-            return fallback;
-
-        const int number = value.toInt();
-        if (number < min || number > max)
-        {
-            KLOG_WARNING() << "memory-monitor: invalid" << key << number << ", fallback" << fallback;
-            return fallback;
-        }
-        return number;
-    };
-
-    const QVariant enabled = m_settings->get(QStringLiteral("enabled"));
-    m_enabled = enabled.isValid() ? enabled.toBool() : true;
-
-    config.lowPercent = readPercent(QStringLiteral("warning-percent"), defaults.lowPercent);
-    config.recoverPercent = readPercent(QStringLiteral("recover-percent"), defaults.recoverPercent);
-    config.notifyAgainPercent = readPercent(QStringLiteral("notify-again-percent"), defaults.notifyAgainPercent);
-
-    const int warnMb = readInt(QStringLiteral("warning-mb"), 200, 0, 1048576);
-    config.lowBytesFloor = static_cast<quint64>(warnMb) * 1024ULL * 1024ULL;
-
-    const int minNotifyMinutes = readInt(QStringLiteral("min-notify-period"), 5, 1, 10080);
-    config.minNotifyInterval = static_cast<qint64>(minNotifyMinutes) * 60;
-
-    /* 恢复线须高于阈值，否则滞回失去意义 */
-    if (config.recoverPercent <= config.lowPercent)
-        config.recoverPercent = defaults.recoverPercent;
-
-    m_config = config;
-    m_intervalSeconds = readInt(QStringLiteral("check-interval-seconds"), kDefaultIntervalSeconds,
-                                kMinIntervalSeconds, kMaxIntervalSeconds);
-
-    KLOG_INFO() << "memory-monitor: settings reloaded, warning=" << m_config.lowPercent
-                << "warning-floor=" << m_config.lowBytesFloor
-                << "recover=" << m_config.recoverPercent
-                << "interval=" << m_intervalSeconds
-                << "enabled=" << m_enabled;
+    return m_running && m_config.getEnabled();
 }
 
 void MemoryMonitor::restartTimer()
 {
-    m_timer->start(m_intervalSeconds * 1000);
+    m_timer->start(m_config.getCheckIntervalSeconds() * 1000);
 }
 
 void MemoryMonitor::resetState()
@@ -187,17 +113,15 @@ void MemoryMonitor::onTimerTick()
     checkMemory();
 }
 
-void MemoryMonitor::onSettingsChanged(const QString &key)
+void MemoryMonitor::onConfigChanged()
 {
-    KLOG_INFO() << "memory-monitor: settings changed:" << key;
-    reloadSettings();
     if (m_running)
         applyEnabledState();
 }
 
 void MemoryMonitor::checkMemory()
 {
-    if (!m_running || !m_enabled)
+    if (!isMonitoring())
     {
         resetState();
         return;
@@ -210,6 +134,8 @@ void MemoryMonitor::checkMemory()
         KLOG_WARNING() << "memory-monitor: failed to read memory sample:" << error;
         return;
     }
+
+    m_config.updateThresholds(sample.info.total);
 
     MemoryPolicy::Sample policySample;
     policySample.total = sample.info.total;

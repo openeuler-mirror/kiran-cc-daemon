@@ -22,7 +22,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QGSettings>
 #include <QList>
 #include <QLocale>
 #include <QPair>
@@ -50,7 +49,6 @@ const char* const kIgnoreFs[] = {"adfs",    "afs",     "auto",   "autofs",   "au
                                  "nfsd",    "ocfs2",   "proc",   "procfs",   "ptyfs",   "rpc_pipefs", "selinuxfs",
                                  "smbfs",   "sysfs",   "tmpfs",  "usbfs",    "zfs",     nullptr};
 
-/* ignore_devices */
 const char* const kIgnoreDevices[] = {"none", "sunrpc", "devpts", "nfsd", "/dev/loop", "/dev/vn", nullptr};
 
 const char* const kDiskAnalyzerProgram = "mate-disk-usage-analyzer";
@@ -60,21 +58,18 @@ constexpr int kMountChangeThrottleMs = 5000;
 
 DiskSpaceManager::DiskSpaceManager(WallClock clock, QObject* parent) : QObject(parent), m_wallClock(std::move(clock))
 {
-    m_settings = new QGSettings(QByteArrayLiteral("com.kylinsec.kiran.health.disk"), QByteArray(), this);
-
     m_timer = new QTimer(this);
     m_timer->setSingleShot(false);
     m_mountChangeThrottleTimer = new QTimer(this);
     m_mountChangeThrottleTimer->setSingleShot(true);
     connect(m_timer, &QTimer::timeout, this, &DiskSpaceManager::onTimerTick);
     connect(m_mountChangeThrottleTimer, &QTimer::timeout, this, &DiskSpaceManager::onMountChangeThrottleTimeout);
-    connect(m_settings, &QGSettings::changed, this, &DiskSpaceManager::onSettingsChanged);
+    connect(&m_config, &DiskConfig::changed, this, &DiskSpaceManager::onConfigChanged);
 
     m_notifier = new DesktopNotifier(this);
     connect(m_notifier, &DesktopNotifier::actionTriggered, this, &DiskSpaceManager::onNotificationAction);
     connect(m_notifier, &DesktopNotifier::notificationClosed, this, &DiskSpaceManager::onNotificationClosed);
 
-    reloadSettings();
 }
 
 DiskSpaceManager::~DiskSpaceManager()
@@ -82,88 +77,49 @@ DiskSpaceManager::~DiskSpaceManager()
     stop();
 }
 
-void DiskSpaceManager::reloadSettings()
+void DiskSpaceManager::onConfigChanged()
 {
-    const QVariant enabled = m_settings->get(QStringLiteral("enabled"));
-    m_enabled = enabled.isValid() ? enabled.toBool() : true;
-
-    {
-        const double raw = m_settings->get(QStringLiteral("free-percent-notify")).toDouble();
-        double norm = 0.05;
-        if (!DiskSpaceHelper::normalizeFreePercentInOpen01(raw, 0.05, &norm))
-            KLOG_WARNING() << "disk-space: invalid free-percent-notify, fallback 0.05";
-        m_freePercentNotify = norm;
-    }
-    {
-        const double raw = m_settings->get(QStringLiteral("free-percent-notify-again")).toDouble();
-        double norm = 0.01;
-        if (!DiskSpaceHelper::normalizeFreePercentInOpen01(raw, 0.01, &norm))
-            KLOG_WARNING() << "disk-space: invalid free-percent-notify-again, fallback 0.01";
-        m_freePercentNotifyAgain = norm;
-    }
-    m_freeSizeGbNoNotify = m_settings->get(QStringLiteral("free-size-gb-no-notify")).toInt();
-    // 两次真实提示（通知）的最小间隔（分）；仅作用于已 notify 过且满足 notify-again 条件时，见 processNextWarningMount
-    m_minNotifyPeriodMinutes = m_settings->get(QStringLiteral("min-notify-period")).toInt();
-    m_ignorePaths = m_settings->get(QStringLiteral("ignore-paths")).toStringList();
-    m_checkIntervalSec = m_settings->get(QStringLiteral("check-interval-seconds")).toInt();
-    if (m_checkIntervalSec < 10)
-    {
-        KLOG_WARNING() << "disk-space: invalid check-interval-seconds, fallback 60";
-        m_checkIntervalSec = 60;
-    }
-
     /* 路径新进入 ignore-paths 时，从已通知状态中剔除，避免死记录 */
     QHash<QString, NotifyRecord> kept = m_notified;
     m_notified.clear();
     auto it = kept.constBegin();
     for (; it != kept.constEnd(); ++it)
     {
-        if (!DiskSpaceHelper::mountPathInIgnoreList(it.key(), m_ignorePaths))
+        if (!DiskSpaceHelper::mountPathInIgnoreList(it.key(), m_config.getIgnorePaths()))
             m_notified.insert(it.key(), it.value());
     }
 
     if (m_timer && m_timer->isActive())
-        m_timer->setInterval(m_checkIntervalSec * 1000);
+        m_timer->setInterval(m_config.getCheckIntervalSeconds() * 1000);
 
-    KLOG_INFO() << "disk-space: settings reloaded, notify=" << m_freePercentNotify
-                << "notify-again=" << m_freePercentNotifyAgain
-                << "gb-no-notify=" << m_freeSizeGbNoNotify
-                << "min-notify-min=" << m_minNotifyPeriodMinutes
-                << "ignore-count=" << m_ignorePaths.size()
-                << "interval-sec=" << m_checkIntervalSec
-                << "enabled=" << m_enabled;
+    applyEnabledState();
 }
 
 void DiskSpaceManager::applyEnabledState()
 {
-    if (m_enabled && !m_running)
-    {
-        start();
-    }
-    else if (!m_enabled && m_running)
-    {
-        stop();
-    }
-    else if (m_enabled && m_running)
-    {
+    if (!m_running)
+        return;
+
+    if (m_config.getEnabled() && !m_mountMonitor)
+        startMonitoring();
+    else if (!m_config.getEnabled() && m_mountMonitor)
+        stopMonitoring();
+    else if (isMonitoring())
         checkAllMounts();
-    }
+}
+
+bool DiskSpaceManager::isMonitoring() const
+{
+    return m_running && m_config.getEnabled();
 }
 
 void DiskSpaceManager::start()
 {
-    if (m_running || !m_enabled)
+    if (m_running)
         return;
 
     m_running = true;
-    KLOG_INFO() << "disk-space: start monitor, interval-sec=" << m_checkIntervalSec;
-
-    m_mountMonitor = g_unix_mount_monitor_get();
-    g_signal_connect(m_mountMonitor, "mounts-changed",
-                     G_CALLBACK(onMountsChangedCallback), this);
-
-    m_timer->start(m_checkIntervalSec * 1000);
-    QTimer::singleShot(0, this, &DiskSpaceManager::checkAllMounts);
+    applyEnabledState();
 }
 
 void DiskSpaceManager::stop()
@@ -171,7 +127,30 @@ void DiskSpaceManager::stop()
     if (!m_running)
         return;
 
+    stopMonitoring();
     m_running = false;
+}
+
+void DiskSpaceManager::startMonitoring()
+{
+    if (m_mountMonitor)
+        return;
+
+    KLOG_INFO() << "disk-space: start monitor, interval-sec=" << m_config.getCheckIntervalSeconds();
+
+    m_mountMonitor = g_unix_mount_monitor_get();
+    g_signal_connect(m_mountMonitor, "mounts-changed",
+                     G_CALLBACK(onMountsChangedCallback), this);
+
+    m_timer->start(m_config.getCheckIntervalSeconds() * 1000);
+    QTimer::singleShot(0, this, &DiskSpaceManager::checkAllMounts);
+}
+
+void DiskSpaceManager::stopMonitoring()
+{
+    if (!m_mountMonitor)
+        return;
+
     KLOG_INFO() << "disk-space: stop monitor";
     m_timer->stop();
     if (m_mountChangeThrottleTimer)
@@ -196,18 +175,12 @@ void DiskSpaceManager::stop()
 
 bool DiskSpaceManager::mountHasSpace(const MountSnap& m) const
 {
-    return DiskSpaceHelper::mountHasEnoughSpace(m.buf, m_freePercentNotify, m_freeSizeGbNoNotify);
-}
-
-void DiskSpaceManager::onSettingsChanged(const QString& /* key */)
-{
-    reloadSettings();
-    applyEnabledState();
+    return DiskSpaceHelper::mountHasEnoughSpace(m.buf, m_config.getFreePercentNotify(), m_config.getFreeSizeBytes());
 }
 
 void DiskSpaceManager::onTimerTick()
 {
-    if (!m_running)
+    if (!isMonitoring())
         return;
 
     checkAllMounts();
@@ -215,7 +188,7 @@ void DiskSpaceManager::onTimerTick()
 
 void DiskSpaceManager::checkAllMounts()
 {
-    if (!m_running)
+    if (!isMonitoring())
         return;
 
     // 活动通知存在时不并发第二条、不改写队列；通知关闭路径不调用本函数补扫（仅定时器与 mounts-changed）。
@@ -268,14 +241,14 @@ DiskSpaceHelper::NotifyCheckInput DiskSpaceManager::makeNotifyCheckInput(const M
         checkInput.lastBuf = prevRecord.lastBuf;
     checkInput.currentBuf = mount.buf;
     checkInput.currentTime = currentTime();
-    checkInput.notifyAgainThreshold = m_freePercentNotifyAgain;
-    checkInput.minNotifyPeriodMinutes = m_minNotifyPeriodMinutes;
+    checkInput.notifyAgainThreshold = m_config.getFreePercentNotifyAgain();
+    checkInput.minNotifyIntervalSeconds = m_config.getMinNotifyIntervalSeconds();
     return checkInput;
 }
 
 time_t DiskSpaceManager::currentTime() const
 {
-    return m_wallClock ? m_wallClock() : time(nullptr);
+    return m_wallClock();
 }
 
 void DiskSpaceManager::updateNotifyRecord(const MountSnap& mountInfo, const DiskSpaceHelper::NotifyCheckResult& checkResult)
@@ -330,7 +303,7 @@ void DiskSpaceManager::openLowDiskSpaceNotification(const MountSnap& mountInfo)
 
 void DiskSpaceManager::processNextWarningMount()
 {
-    if (!m_running)
+    if (!isMonitoring())
         return;
 
     if (m_notifier && m_notifier->hasActiveNotification())
@@ -368,7 +341,7 @@ void DiskSpaceManager::processNextWarningMount()
 
 void DiskSpaceManager::onNotificationAction(const QString& action)
 {
-    if (!m_running)
+    if (!isMonitoring())
         return;
 
     const QString mountPath = m_currentMountPath;
@@ -387,7 +360,7 @@ void DiskSpaceManager::onNotificationAction(const QString& action)
 
 void DiskSpaceManager::onNotificationClosed()
 {
-    if (!m_running)
+    if (!isMonitoring())
         return;
 
     KLOG_INFO() << "disk-space: low-disk notification closed mount=" << m_currentMountPath;
@@ -399,7 +372,7 @@ void DiskSpaceManager::onNotificationClosed()
 
 bool DiskSpaceManager::mountShouldIgnore(const QString& path, const QString& fsType, const QString& devicePath) const
 {
-    if (DiskSpaceHelper::mountPathInIgnoreList(path, m_ignorePaths))
+    if (DiskSpaceHelper::mountPathInIgnoreList(path, m_config.getIgnorePaths()))
     {
         KLOG_DEBUG() << "disk-space: ignore mount by ignore-paths" << path;
         return true;
@@ -543,7 +516,7 @@ void DiskSpaceManager::onMountsChangedCallback(GObject* /*monitor*/, gpointer us
 
 void DiskSpaceManager::onMountsChanged()
 {
-    if (!m_running)
+    if (!isMonitoring())
         return;
 
     KLOG_DEBUG() << "disk-space: mounts changed signal received";
@@ -566,18 +539,15 @@ void DiskSpaceManager::onMountsChanged()
         return;
     }
 
-    // 清理已卸载卷的通知记录
     QVector<MountSnap> current = collectMounts();
     QSet<QString> present;
     for (const auto& m : current)
         present.insert(m.path);
     pruneNotifiedByMounts(present);
 
-    // 立即检查所有挂载点
     checkAllMounts();
 
-    // 重置定时器
-    m_timer->start(m_checkIntervalSec * 1000);
+    m_timer->start(m_config.getCheckIntervalSeconds() * 1000);
 }
 
 void DiskSpaceManager::onMountChangeThrottleTimeout()

@@ -152,7 +152,7 @@ void HealthTestHarness::writeMemory(quint64 totalKb, quint64 availableKb, quint6
 bool HealthTestHarness::readMemorySample(Kiran::MemorySample *sample, QString *error)
 {
     Kiran::MemoryInfo info;
-    if (!Kiran::readMemoryInfoFromFile(m_meminfoPath, &info, error))
+    if (!Kiran::readMemoryInfo(m_meminfoPath, &info, error))
         return false;
 
     sample->info = info;
@@ -203,6 +203,11 @@ void HealthTestHarness::setDiskStringList(const QString &key, const QStringList 
 }
 
 void HealthTestHarness::setMemoryInt(const QString &key, int value)
+{
+    m_memorySettings->set(kebabToCamel(key), QVariant(value));
+}
+
+void HealthTestHarness::setMemoryDouble(const QString &key, double value)
 {
     m_memorySettings->set(kebabToCamel(key), QVariant(value));
 }
@@ -367,6 +372,13 @@ bool HealthTestHarness::setNotifierReject(bool reject, QString *error)
 bool HealthTestHarness::emitAction(int id, const QString &action, QString *error)
 {
     return invokeNotifier(QStringLiteral("EmitAction"),
+                          QVariantList{QVariant::fromValue<uint>(static_cast<uint>(id)), action},
+                          nullptr, error);
+}
+
+bool HealthTestHarness::emitActionTwice(int id, const QString &action, QString *error)
+{
+    return invokeNotifier(QStringLiteral("EmitActionTwice"),
                           QVariantList{QVariant::fromValue<uint>(static_cast<uint>(id)), action},
                           nullptr, error);
 }

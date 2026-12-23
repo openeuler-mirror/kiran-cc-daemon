@@ -25,7 +25,7 @@
 - 磁盘：`kcd-test-fuse-fs` 以可写方式挂载，`statfs` 每次读取 `state-a`/`state-b` 的 `blocks bavail frsize` 三行；测试改写状态文件即可改变插件看到的剩余空间。
 - 通知：私有 `dbus-daemon` 上运行 `kcd-test-notifyd`（占用 `org.freedesktop.Notifications`）；测试通过 QtDBus 查询通知与关闭记录、清空记录、拒绝 `Notify`、注入 action/closed。
 - 配置：测试 schema 编译到临时目录并通过 `GSETTINGS_SCHEMA_DIR` 指向；插件与测试进程共用 `GSETTINGS_BACKEND=memory`，不写主机 dconf、不生成 keyfile。
-- 内存：`IHealthPlugin` 注入的 `MemorySampleReader` 读取临时 meminfo，`WallClock` 读取注入时钟；不读真实 `/proc/meminfo`、不制造内存压力。
+- 内存：`IHealthTestInterface` 注入的 `MemorySampleReader` 读取临时 meminfo，`WallClock` 读取注入时钟；不读真实 `/proc/meminfo`、不制造内存压力。
 - 分析器：临时 `PATH` 首位放置指向 `kcd-test-health-analyzer` 的 `mate-disk-usage-analyzer` 软链接，不启动真实分析器。
 - 清理：测试入口跟踪辅助进程并设为 child subreaper，结束时回收被收养的 FUSE 子进程，`umount2` 卸载并删除临时目录。
 

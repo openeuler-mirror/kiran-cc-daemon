@@ -39,15 +39,15 @@ using MemorySampleReader = std::function<bool(MemorySample *sample, QString *err
 using WallClock = std::function<time_t()>;
 
 /**
- * @brief health 插件的可选测试接口
+ * @brief health 插件的可选测试注入接口
  *
  * 只用于在 activate() 之前注入内存采样和时钟，插件管理器通过 IPlugin 加载，
- * 不感知该接口。未注入时使用生产默认实现。
+ * 不感知该接口。未注入或传入空回调时保持当前实现，初始为生产默认实现。
  */
-class IHealthPlugin
+class IHealthTestInterface
 {
 public:
-    virtual ~IHealthPlugin() = default;
+    virtual ~IHealthTestInterface() = default;
 
     virtual void setMemorySampleReader(MemorySampleReader reader) = 0;
     virtual void setWallClock(WallClock clock) = 0;
@@ -55,4 +55,4 @@ public:
 
 }  // namespace Kiran
 
-Q_DECLARE_INTERFACE(Kiran::IHealthPlugin, "com.kylinsec.Kiran.CCDaemon.HealthPlugin")
+Q_DECLARE_INTERFACE(Kiran::IHealthTestInterface, "com.kylinsec.Kiran.CCDaemon.HealthTestInterface")

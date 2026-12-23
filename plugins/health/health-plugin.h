@@ -16,7 +16,7 @@
 
 #include <functional>
 
-#include "health-plugin-i.h"
+#include "health-test-interface.h"
 #include "plugin-i.h"
 
 class QTranslator;
@@ -26,13 +26,14 @@ namespace Kiran
 class DiskSpaceManager;
 class MemoryMonitor;
 
-class HealthPlugin : public QObject, public IPlugin, public IHealthPlugin
+class HealthPlugin : public QObject, public IPlugin, public IHealthTestInterface
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID IPLUGIN_IID FILE "health.json")
-    Q_INTERFACES(Kiran::IPlugin Kiran::IHealthPlugin)
+    Q_INTERFACES(Kiran::IPlugin Kiran::IHealthTestInterface)
 
 public:
+    HealthPlugin();
     void activate() override;
     void deactivate() override;
 
@@ -40,6 +41,9 @@ public:
     void setWallClock(WallClock clock) override;
 
 private:
+    static bool defaultMemorySampleReader(MemorySample* sample, QString* error);
+    static time_t defaultWallClock();
+
     QTranslator* m_translator = nullptr;
     DiskSpaceManager* m_diskManager = nullptr;
     MemoryMonitor* m_memoryMonitor = nullptr;
