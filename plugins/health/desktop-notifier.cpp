@@ -64,8 +64,9 @@ void DesktopNotifier::close()
         return;
 
     ++m_generation;
-    m_actionHandled = true;
+    m_notificationHandled = true;
     g_signal_handlers_disconnect_by_data(m_notification.data(), this);
+    notify_notification_clear_actions(m_notification.data());
     notify_notification_close(m_notification.data(), nullptr);
     m_notification.clear();
 }
@@ -73,21 +74,18 @@ void DesktopNotifier::close()
 void DesktopNotifier::onNotificationClosed(NotifyNotification* notification, void* userData)
 {
     auto* self = static_cast<DesktopNotifier*>(userData);
-    if (!self || self->m_notification.data() != notification)
+    if (!self || self->m_notification.data() != notification || self->m_notificationHandled)
         return;
 
-    const bool handledByAction = self->m_actionHandled;
+    self->m_notificationHandled = true;
     const quint64 generation = self->m_generation;
-    self->m_notification.clear();
-    if (handledByAction)
-        return;
-
     QMetaObject::invokeMethod(
         self,
         [self, generation]()
         {
             if (self->m_generation != generation)
                 return;
+            self->m_notification.clear();
             emit self->notificationClosed();
         },
         Qt::QueuedConnection);
@@ -96,10 +94,10 @@ void DesktopNotifier::onNotificationClosed(NotifyNotification* notification, voi
 void DesktopNotifier::onNotificationAction(NotifyNotification* notification, char* action, void* userData)
 {
     auto* self = static_cast<DesktopNotifier*>(userData);
-    if (!self || !action || self->m_notification.data() != notification)
+    if (!self || !action || self->m_notification.data() != notification || self->m_notificationHandled)
         return;
 
-    self->m_actionHandled = true;
+    self->m_notificationHandled = true;
     const QString actionText = QString::fromUtf8(action);
     const quint64 generation = self->m_generation;
     QMetaObject::invokeMethod(
@@ -128,7 +126,7 @@ bool DesktopNotifier::show(const QString& title,
         close();
 
     ++m_generation;
-    m_actionHandled = false;
+    m_notificationHandled = false;
 
     const QByteArray titleUtf8 = title.toUtf8();
     const QByteArray bodyUtf8 = body.toUtf8();

@@ -14,11 +14,57 @@
 
 #pragma once
 
+#include <QObject>
 #include <QString>
 #include <QtGlobal>
 
+class QGSettings;
+
 namespace Kiran
 {
+
+/** memory 子插件配置 */
+class MemoryConfig : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit MemoryConfig(QObject* parent = nullptr);
+    void updateThresholds(quint64 totalBytes);
+
+    bool getEnabled() const { return m_enabled; }
+    int getCheckIntervalSeconds() const { return m_checkIntervalSeconds; }
+    qint64 getMinNotifyIntervalSeconds() const { return m_minNotifyIntervalSeconds; }
+    quint64 getWarningThresholdBytes() const { return m_warningThresholdBytes; }
+    quint64 getRecoverThresholdBytes() const { return m_recoverThresholdBytes; }
+    quint64 getNotifyAgainDropBytes() const { return m_notifyAgainDropBytes; }
+
+signals:
+    void changed();
+
+private slots:
+    void onSettingsChanged(const QString& key);
+
+private:
+    void init();
+    void load();
+    QGSettings* m_settings = nullptr;
+
+    bool m_enabled;
+    int m_checkIntervalSeconds;
+    double m_warningPercent;
+    quint64 m_warningFloorBytes;
+    double m_recoverPercent;
+    double m_recoverGapPercent; /* 恢复阈值相对告警阈值多出的比例 */
+    double m_notifyAgainPercent;
+    qint64 m_minNotifyIntervalSeconds;
+
+    /* 按配置和总内存计算的阈值 */
+    quint64 m_totalMemoryBytes;
+    quint64 m_warningThresholdBytes;
+    quint64 m_recoverThresholdBytes;
+    quint64 m_notifyAgainDropBytes;
+};
 
 /** 一次内存采样结果，单位字节 */
 struct MemoryInfo
@@ -29,37 +75,12 @@ struct MemoryInfo
     quint64 swapFree = 0;   /* SwapFree */
 };
 
-/* /proc 文件 size() 恒为 0，不能用 QTextStream/atEnd 判断结束，整体读取后按行拆分 */
-bool readMemoryInfo(MemoryInfo *info, QString *error = nullptr);
+bool readMemoryInfo(const QString &path, MemoryInfo *info, QString *error = nullptr);
 
-/**
- * @brief 从指定 meminfo 格式文件读取内存信息
- * @param path meminfo 文件路径
- * @param info 输出内存信息，单位字节
- * @param error 失败原因
- * @return true 表示读取成功
- */
-bool readMemoryInfoFromFile(const QString &path, MemoryInfo *info, QString *error = nullptr);
-
-/**
- * @brief 内存不足的判定与提示节流
- *
- * 判定沿用磁盘空间插件 checkShouldNotify 的思路：可用内存低于阈值时提示一次，
- * 之后要等可用量再降 2% 且距上次提示满 5 分钟才再提示，
- * 可用量回升到总量的 15% 以上才清除状态。
- */
+/** 内存不足判定与提示节流 */
 class MemoryPolicy
 {
 public:
-    struct Config
-    {
-        double lowPercent = 0.10;                    /* 阈值百分比，常规场景由它决定 */
-        quint64 lowBytesFloor = 200ULL * 1024 * 1024; /* 阈值下限 200 MiB，小内存机器上保底 */
-        double recoverPercent = 0.15;                 /* 回升到总量的多少比例算恢复 */
-        double notifyAgainPercent = 0.02;             /* 再次提示所需的可用量下降幅度 */
-        qint64 minNotifyInterval = 5 * 60;            /* 两次提示最小间隔，秒 */
-    };
-
     struct Sample
     {
         quint64 total = 0;
@@ -82,14 +103,11 @@ public:
         State next;
     };
 
-    /** 阈值取"总量的百分点"和"绝对值下限"中较大者 */
-    static quint64 threshold(quint64 total, const Config &config);
+    /** 当前可用内存是否已低于阈值，缓存阈值需先按当前总内存更新 */
+    static bool isLow(const Sample &sample, const MemoryConfig &config);
 
-    /** 当前可用内存是否已低于阈值 */
-    static bool isLow(const Sample &sample, const Config &config);
-
-    /** 判定本周期是否需要弹提示 */
-    static Decision evaluate(const Sample &sample, const Config &config, const State &state);
+    /** 判定本周期是否需要弹提示，缓存阈值需先按当前总内存更新 */
+    static Decision evaluate(const Sample &sample, const MemoryConfig &config, const State &state);
 };
 
 }  // namespace Kiran

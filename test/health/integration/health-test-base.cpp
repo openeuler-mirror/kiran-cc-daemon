@@ -18,7 +18,7 @@
 #include <QPluginLoader>
 #include <QtTest>
 
-#include "health-plugin-i.h"
+#include "health-test-interface.h"
 #include "plugin-i.h"
 
 namespace
@@ -26,7 +26,7 @@ namespace
 QPluginLoader *g_loader = nullptr;
 QObject *g_object = nullptr;
 Kiran::IPlugin *g_plugin = nullptr;
-Kiran::IHealthPlugin *g_health = nullptr;
+Kiran::IHealthTestInterface *g_health = nullptr;
 bool g_ready = false;
 }  // namespace
 
@@ -55,7 +55,7 @@ void HealthTestBase::setUpSuite()
         }
         g_object = g_loader->instance();
         g_plugin = qobject_cast<Kiran::IPlugin *>(g_object);
-        g_health = qobject_cast<Kiran::IHealthPlugin *>(g_object);
+        g_health = qobject_cast<Kiran::IHealthTestInterface *>(g_object);
         if (g_object == nullptr || g_plugin == nullptr || g_health == nullptr)
         {
             QTest::qFail("failed to load health plugin interfaces", __FILE__, __LINE__);

@@ -93,6 +93,10 @@ QString introspectionXml()
         "      <arg type='u' name='id' direction='in'/>"
         "      <arg type='s' name='action' direction='in'/>"
         "    </method>"
+        "    <method name='EmitActionTwice'>"
+        "      <arg type='u' name='id' direction='in'/>"
+        "      <arg type='s' name='action' direction='in'/>"
+        "    </method>"
         "    <method name='EmitClosed'>"
         "      <arg type='u' name='id' direction='in'/>"
         "      <arg type='u' name='reason' direction='in'/>"
@@ -123,6 +127,7 @@ private:
     void handleGetCount(const QDBusMessage &message, const QDBusConnection &connection);
     void handleGetClosed(const QDBusMessage &message, const QDBusConnection &connection);
     void handleEmitAction(const QDBusMessage &message, const QDBusConnection &connection);
+    void handleEmitActionTwice(const QDBusMessage &message, const QDBusConnection &connection);
     void handleEmitClosed(const QDBusMessage &message, const QDBusConnection &connection);
     void replyOk(const QDBusMessage &message, const QDBusConnection &connection) const;
     void replyValue(const QDBusMessage &message, const QDBusConnection &connection, const QVariant &value) const;
@@ -225,6 +230,17 @@ void FakeNotifier::handleEmitAction(const QDBusMessage &message, const QDBusConn
     replyOk(message, connection);
 }
 
+void FakeNotifier::handleEmitActionTwice(const QDBusMessage &message, const QDBusConnection &connection)
+{
+    const QVariantList args = message.arguments();
+    const uint id = args.value(0).toUInt();
+    const QString action = args.value(1).toString();
+    for (int i = 0; i < 2; ++i)
+        sendSignal(connection, QStringLiteral("ActionInvoked"),
+                   QVariantList{QVariant::fromValue<uint>(id), action});
+    replyOk(message, connection);
+}
+
 void FakeNotifier::handleEmitClosed(const QDBusMessage &message, const QDBusConnection &connection)
 {
     const QVariantList args = message.arguments();
@@ -310,6 +326,11 @@ bool FakeNotifier::handleMessage(const QDBusMessage &message, const QDBusConnect
         if (member == QStringLiteral("EmitAction"))
         {
             handleEmitAction(message, connection);
+            return true;
+        }
+        if (member == QStringLiteral("EmitActionTwice"))
+        {
+            handleEmitActionTwice(message, connection);
             return true;
         }
         if (member == QStringLiteral("EmitClosed"))

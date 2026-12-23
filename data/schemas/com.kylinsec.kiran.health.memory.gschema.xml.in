@@ -28,7 +28,7 @@
       <default>0.15</default>
       <range min="0" max="1"/>
       <summary>Recovery hysteresis percentage</summary>
-      <description>Notification state is cleared only when available memory rises above this fraction of total memory.</description>
+      <description>Notification state is cleared only when available memory rises above the effective warning threshold plus (recover-percent - warning-percent) of total memory. Must be greater than warning-percent.</description>
     </key>
     <key name="notify-again-percent" type="d">
       <default>0.02</default>

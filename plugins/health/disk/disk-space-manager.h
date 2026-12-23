@@ -15,7 +15,7 @@
 #pragma once
 
 #include "disk-space-helper.h"
-#include "health-plugin-i.h"
+#include "health-test-interface.h"
 
 #include <QHash>
 #include <QObject>
@@ -25,7 +25,6 @@
 #include <sys/statvfs.h>
 #include <time.h>
 
-class QGSettings;
 class QTimer;
 typedef struct _GObject GObject;
 typedef void* gpointer;
@@ -56,16 +55,17 @@ public:
     explicit DiskSpaceManager(WallClock clock, QObject* parent = nullptr);
     ~DiskSpaceManager() override;
 
-    // 连接 GUnixMountMonitor、启动周期定时器并立即跑一次检查。
+    // 标记监控已启动，按 enabled 决定是否连接挂载监听并开始周期检查。
     void start();
-    // 断开挂载监听、停表并清空队列与通知状态
+    // 停止监控、断开挂载监听并清空队列与通知状态
     void stop();
 
 private:
-    // 从 GSettings 读阈值与忽略列表，同步 m_notified 与定时器间隔。
-    void reloadSettings();
     // 根据 enabled 和当前运行状态启动、停止或立即执行检查。
     void applyEnabledState();
+    bool isMonitoring() const;
+    void startMonitoring();
+    void stopMonitoring();
 
     // 当前 statvfs 是否仍高于告警阈值（含 GiB 豁免）。
     bool mountHasSpace(const MountSnap& m) const;
@@ -101,7 +101,7 @@ private:
     void openLowDiskSpaceNotification(const MountSnap& mountInfo);
 
 private slots:
-    void onSettingsChanged(const QString& /* key */);
+    void onConfigChanged();
     void onTimerTick();
     // GIO mounts-changed 后的槽：5s 前沿节流（首次立即执行，窗口期内忽略）。
     void onMountsChanged();
@@ -113,21 +113,14 @@ private:
     // GUnixMountMonitor 的 C 回调，仅转发到 onMountsChanged()。
     static void onMountsChangedCallback(GObject* monitor, gpointer userData);
 
-    QGSettings* m_settings = nullptr;
     QTimer* m_timer = nullptr;
     DesktopNotifier* m_notifier = nullptr;
     GUnixMountMonitor* m_mountMonitor = nullptr;
     WallClock m_wallClock;
     QString m_currentMountPath;
-    bool m_enabled = true;
     bool m_running = false;
 
-    double m_freePercentNotify = 0.05;
-    double m_freePercentNotifyAgain = 0.01;
-    int m_freeSizeGbNoNotify = 2;
-    int m_minNotifyPeriodMinutes = 10;
-    int m_checkIntervalSec = 60;
-    QStringList m_ignorePaths;
+    DiskConfig m_config;
     QTimer* m_mountChangeThrottleTimer = nullptr;
     bool m_mountChangeThrottled = false;
 

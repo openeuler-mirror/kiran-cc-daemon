@@ -42,6 +42,7 @@ target_include_directories(
           ${PROJECT_SOURCE_DIR}/include
           ${PROJECT_SOURCE_DIR}/plugins/health
           ${CMAKE_BINARY_DIR}
+          ${KLOG_QT5_INCLUDE_DIRS}
           ${GSETTINGS_QT_INCLUDE_DIRS})
 
 target_link_libraries(
@@ -49,6 +50,7 @@ target_link_libraries(
   PRIVATE Qt5::Core
           Qt5::Test
           Qt5::DBus
+          ${KLOG_QT5_LIBRARIES}
           ${GSETTINGS_QT_LIBRARIES})
 
 target_compile_definitions(
