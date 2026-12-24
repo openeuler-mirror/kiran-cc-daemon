@@ -39,9 +39,16 @@ public:
     std::shared_ptr<PowerSession> get_default_session() { return this->session_; };
     std::shared_ptr<PowerUPower> get_default_upower() { return this->upower_; };
     std::shared_ptr<PowerProfiles> get_default_profiles() { return this->profiles_; };
+    sigc::signal<void>& signal_profiles_changed() { return this->profiles_changed_; };
 
 private:
     void init();
+    void watch_profiles_backend();
+    void refresh_profiles();
+    void on_profiles_name_appeared(const Glib::RefPtr<Gio::DBus::Connection>& connection,
+                                   Glib::ustring name,
+                                   const Glib::ustring& name_owner);
+    void on_profiles_name_vanished(const Glib::RefPtr<Gio::DBus::Connection>& connection, Glib::ustring name);
 
 private:
     static PowerWrapperManager* instance_;
@@ -51,5 +58,8 @@ private:
     std::shared_ptr<PowerSession> session_;
     std::shared_ptr<PowerUPower> upower_;
     std::shared_ptr<PowerProfiles> profiles_;
+
+    std::vector<uint32_t> profiles_backend_watch_ids_;
+    sigc::signal<void> profiles_changed_;
 };
 }  // namespace Kiran

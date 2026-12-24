@@ -161,7 +161,14 @@ void PowerSave::do_cpu_saver()
         return;
     }
 
-    this->cpu_saver_cookie_ = this->profiles_->hold_profile(PowerProfileMode::POWER_PROFILE_MODE_SAVER, "battery or ups power low.");
+    uint32_t cookie = 0;
+    if (!this->profiles_->hold_profile(PowerProfileMode::POWER_PROFILE_MODE_SAVER, "battery or ups power low.", cookie))
+    {
+        KLOG_WARNING("Failed to hold power saver profile.");
+        return;
+    }
+
+    this->cpu_saver_cookie_ = cookie;
     this->cpu_saver_timestamp_ = time(NULL);
 }
 
@@ -182,7 +189,23 @@ void PowerSave::init()
 
     this->backlight_kbd_->signal_brightness_changed().connect(sigc::mem_fun(this, &PowerSave::on_kbd_brightness_changed));
     this->backlight_monitor_->signal_brightness_changed().connect(sigc::mem_fun(this, &PowerSave::on_monitor_brightness_changed));
-    this->profiles_->signal_active_profile_changed().connect(sigc::mem_fun(this, &PowerSave::on_active_profile_changed));
+    this->wrapper_manager_->signal_profiles_changed().connect(sigc::mem_fun(this, &PowerSave::on_profiles_changed));
+    this->bind_profiles();
+}
+
+void PowerSave::bind_profiles()
+{
+    this->profiles_conn_.disconnect();
+    this->profiles_ = this->wrapper_manager_->get_default_profiles();
+    this->profiles_conn_ = this->profiles_->signal_active_profile_changed().connect(sigc::mem_fun(this, &PowerSave::on_active_profile_changed));
+}
+
+void PowerSave::on_profiles_changed()
+{
+    // 后端切换后，旧 cookie 不再有效
+    this->cpu_saver_cookie_ = 0;
+    this->cpu_saver_timestamp_ = 0;
+    this->bind_profiles();
 }
 
 void PowerSave::on_kbd_brightness_changed(int32_t brightness_percentage)

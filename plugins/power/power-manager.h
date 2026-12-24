@@ -116,6 +116,8 @@ private:
     void on_settings_changed(const Glib::ustring &key);
     void on_brightness_changed(std::shared_ptr<PowerBacklightPercentage> backlight_device, int32_t brightness_value);
     void on_active_profile_changed(int32_t profile_mode);
+    void on_profiles_changed();
+    void bind_profiles();
 
     void on_bus_acquired(const Glib::RefPtr<Gio::DBus::Connection> &connect, Glib::ustring name);
     void on_name_acquired(const Glib::RefPtr<Gio::DBus::Connection> &connect, Glib::ustring name);
@@ -128,6 +130,7 @@ private:
     PowerBacklight *backlight_;
     std::shared_ptr<PowerUPower> upower_client_;
     std::shared_ptr<PowerProfiles> profiles_;
+    sigc::connection profiles_conn_;
 
     Glib::RefPtr<Gio::Settings> power_settings_;
 

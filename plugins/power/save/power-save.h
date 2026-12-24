@@ -55,6 +55,8 @@ private:
     void on_kbd_brightness_changed(int32_t brightness_percentage);
     void on_monitor_brightness_changed(int32_t brightness_percentage);
     void on_active_profile_changed(int32_t profile_mode);
+    void on_profiles_changed();
+    void bind_profiles();
 
 private:
     static PowerSave* instance_;
@@ -65,6 +67,7 @@ private:
     std::shared_ptr<PowerBacklightPercentage> backlight_kbd_;
     std::shared_ptr<PowerBacklightPercentage> backlight_monitor_;
     std::shared_ptr<PowerProfiles> profiles_;
+    sigc::connection profiles_conn_;
 
     // 记录亮度变暗前的亮度值
     int32_t kbd_restore_brightness_;

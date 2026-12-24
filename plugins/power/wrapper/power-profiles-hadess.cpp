@@ -21,35 +21,29 @@ namespace Kiran
 #define PROFILES_HADESS_MODE_BALANCED "balanced"
 #define PROFILES_HADESS_MODE_PERFORMANCE "performance"
 
-#define PROFILES_HADESS_DBUS_NAME "net.hadess.PowerProfiles"
-#define PROFILES_HADESS_DBUS_OBJECT_PATH "/net/hadess/PowerProfiles"
-#define PROFILES_HADESS_DBUS_INTERFACE "net.hadess.PowerProfiles"
 #define PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE "ActiveProfile"
 
-PowerProfilesHadess::PowerProfilesHadess()
+PowerProfilesHadess::PowerProfilesHadess() : PowerProfiles(POWER_PROFILES_BACKEND_HADESS)
 {
-    try
-    {
-        this->profiles_proxy_ = Gio::DBus::Proxy::create_for_bus_sync(Gio::DBus::BUS_TYPE_SYSTEM,
-                                                                      PROFILES_HADESS_DBUS_NAME,
-                                                                      PROFILES_HADESS_DBUS_OBJECT_PATH,
-                                                                      PROFILES_HADESS_DBUS_INTERFACE);
-    }
-    catch (const Glib::Error &e)
-    {
-        KLOG_WARNING("Failed to create bus sync: %s", e.what().c_str());
-        return;
-    }
 }
 
 void PowerProfilesHadess::init()
 {
+    if (!this->profiles_proxy_)
+    {
+        KLOG_ERROR("Hadess power profiles proxy is unavailable.");
+        return;
+    }
     this->profiles_proxy_->signal_properties_changed().connect(sigc::mem_fun(this, &PowerProfilesHadess::on_properties_changed));
 }
 
 bool PowerProfilesHadess::switch_profile(int32_t profile_mode)
 {
-    RETURN_VAL_IF_FALSE(this->profiles_proxy_, false);
+    if (!this->profiles_proxy_)
+    {
+        KLOG_ERROR("Failed to switch hadess power profile: proxy is unavailable.");
+        return false;
+    }
 
     auto profile_mode_str = this->porfile_mode_enum2str(profile_mode);
     KLOG_DEBUG("Switch power active profile to %s.", profile_mode_str.c_str());
@@ -57,7 +51,7 @@ bool PowerProfilesHadess::switch_profile(int32_t profile_mode)
     try
     {
         std::vector<Glib::VariantBase> params_base;
-        params_base.push_back(Glib::Variant<Glib::ustring>::create(PROFILES_HADESS_DBUS_INTERFACE));
+        params_base.push_back(Glib::Variant<Glib::ustring>::create(this->dbus_info_->dbus_interface));
         params_base.push_back(Glib::Variant<Glib::ustring>::create(PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE));
         params_base.push_back(Glib::Variant<Glib::VariantBase>::create(Glib::Variant<Glib::ustring>::create((profile_mode_str))));
         Glib::VariantContainerBase params = Glib::VariantContainerBase::create_tuple(params_base);
@@ -65,26 +59,30 @@ bool PowerProfilesHadess::switch_profile(int32_t profile_mode)
     }
     catch (const Glib::Error &e)
     {
-        KLOG_WARNING("Failed to set property %s to %s: %s",
-                     PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE,
-                     profile_mode_str.c_str(),
-                     e.what().c_str());
+        KLOG_ERROR("Failed to set property %s to %s: %s",
+                   PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE,
+                   profile_mode_str.c_str(),
+                   e.what().c_str());
         return false;
     }
     catch (const std::exception &e)
     {
-        KLOG_WARNING("Failed to set property %s to %s: %s",
-                     PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE,
-                     profile_mode_str.c_str(),
-                     e.what());
+        KLOG_ERROR("Failed to set property %s to %s: %s",
+                   PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE,
+                   profile_mode_str.c_str(),
+                   e.what());
         return false;
     }
     return true;
 }
 
-uint32_t PowerProfilesHadess::hold_profile(int32_t profile_mode, const std::string &reason)
+bool PowerProfilesHadess::hold_profile(int32_t profile_mode, const std::string &reason, uint32_t &cookie)
 {
-    RETURN_VAL_IF_FALSE(this->profiles_proxy_, -1);
+    cookie = 0;
+    if (!this->profiles_proxy_)
+    {
+        return false;
+    }
 
     auto profile_mode_str = this->porfile_mode_enum2str(profile_mode);
     KLOG_DEBUG("Hold power active profile to %s.", profile_mode_str.c_str());
@@ -95,19 +93,20 @@ uint32_t PowerProfilesHadess::hold_profile(int32_t profile_mode, const std::stri
         Glib::VariantContainerBase base(parameters, false);
         auto retval = this->profiles_proxy_->call_sync("HoldProfile", base);
         auto v1 = retval.get_child(0);
-        return Glib::VariantBase::cast_dynamic<Glib::Variant<uint32_t>>(v1).get();
+        cookie = Glib::VariantBase::cast_dynamic<Glib::Variant<uint32_t>>(v1).get();
+        return true;
     }
     catch (const Glib::Error &e)
     {
         KLOG_WARNING("Failed to call HoldProfile: %s", e.what().c_str());
-        return -1;
+        return false;
     }
     catch (const std::exception &e)
     {
         KLOG_WARNING("Failed to call HoldProfile: %s", e.what());
-        return -1;
+        return false;
     }
-    return 0;
+    return false;
 }
 
 void PowerProfilesHadess::release_profile(uint32_t cookie)
