@@ -28,10 +28,6 @@ namespace Kiran
 #define PROFILES_TUNED_MODE_BALANCED "balanced"
 #define PROFILES_TUNED_MODE_PERFORMANCE "throughput-performance"
 
-#define PROFILES_TUNED_DBUS_NAME "com.redhat.tuned"
-#define PROFILES_TUNED_DBUS_OBJECT_PATH "/Tuned"
-#define PROFILES_TUNED_DBUS_INTERFACE "com.redhat.tuned.control"
-
 QDBusArgument &operator<<(QDBusArgument &arg, const SwitchProfileResult &result)
 {
     arg.beginStructure();
@@ -48,7 +44,7 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, SwitchProfileResult &r
     return arg;
 }
 
-PowerProfilesTuned::PowerProfilesTuned()
+PowerProfilesTuned::PowerProfilesTuned() : PowerProfiles(POWER_PROFILES_BACKEND_TUNED)
 {
 }
 
@@ -56,9 +52,15 @@ void PowerProfilesTuned::init()
 {
     qDBusRegisterMetaType<Kiran::SwitchProfileResult>();
 
-    QDBusConnection::systemBus().connect(PROFILES_TUNED_DBUS_NAME,
-                                         PROFILES_TUNED_DBUS_OBJECT_PATH,
-                                         PROFILES_TUNED_DBUS_INTERFACE,
+    if (!backendHasOwner())
+    {
+        KLOG_ERROR(power) << "Tuned power profiles service is unavailable.";
+        return;
+    }
+
+    QDBusConnection::systemBus().connect(m_dbusInfo->dbusName,
+                                         m_dbusInfo->objectPath,
+                                         m_dbusInfo->dbusInterface,
                                          "profile_changed",
                                          this,
                                          SLOT(processProfileChanged(const QDBusMessage &)));
@@ -66,16 +68,44 @@ void PowerProfilesTuned::init()
 
 bool PowerProfilesTuned::switchProfile(int32_t profileMode)
 {
-    auto retval = holdProfile(profileMode, QString());
-    return (retval >= 0);
+    if (!backendHasOwner())
+    {
+        KLOG_ERROR(power) << "Failed to switch tuned power profile: service is unavailable.";
+        return false;
+    }
+
+    if (!switchTunedProfile(profileMode))
+    {
+        return false;
+    }
+
+    KLOG_INFO(power) << "Switch power active profile to" << profileModeEnum2Str(profileMode);
+    return true;
 }
 
-uint32_t PowerProfilesTuned::holdProfile(int32_t profileMode, const QString &)
+bool PowerProfilesTuned::holdProfile(int32_t profileMode, const QString &, uint32_t &cookie)
 {
-    auto profileModeStr = porfileModeEnum2Str(profileMode);
-    auto sendMessage = QDBusMessage::createMethodCall(PROFILES_TUNED_DBUS_NAME,
-                                                      PROFILES_TUNED_DBUS_OBJECT_PATH,
-                                                      PROFILES_TUNED_DBUS_INTERFACE,
+    cookie = 0;
+    if (!backendHasOwner())
+    {
+        KLOG_ERROR(power) << "Failed to hold tuned power profile: service is unavailable.";
+        return false;
+    }
+
+    auto profileModeStr = profileModeEnum2Str(profileMode);
+    // tuned 不支持 hold，这里实际调用 switch_profile，成功后模式会一直保持，直到再次切换
+    KLOG_INFO(power) << "Tuned does not support HoldProfile, switch power profile to" << profileModeStr
+                     << "permanently and return success without hold cookie. Previous profile cannot be restored by ReleaseProfile.";
+
+    return switchTunedProfile(profileMode);
+}
+
+bool PowerProfilesTuned::switchTunedProfile(int32_t profileMode)
+{
+    auto profileModeStr = profileModeEnum2Str(profileMode);
+    auto sendMessage = QDBusMessage::createMethodCall(m_dbusInfo->dbusName,
+                                                      m_dbusInfo->objectPath,
+                                                      m_dbusInfo->dbusInterface,
                                                       "switch_profile");
 
     sendMessage << profileModeStr;
@@ -83,28 +113,45 @@ uint32_t PowerProfilesTuned::holdProfile(int32_t profileMode, const QString &)
     auto replyMessage = QDBusConnection::systemBus().call(sendMessage, QDBus::Block);
     if (replyMessage.type() == QDBusMessage::ErrorMessage)
     {
-        KLOG_INFO(power) << "Call switch_profile return error:" << replyMessage.errorMessage();
-        return -1;
-    }
-    else
-    {
-        auto result = replyMessage.arguments().takeFirst().value<SwitchProfileResult>();
-        if (!result.successed)
-        {
-            KLOG_WARNING(power) << "Failed to call switch_profile:" << result.reason;
-            return -1;
-        }
+        KLOG_ERROR(power) << "Call switch_profile return error:" << replyMessage.errorMessage();
+        return false;
     }
 
-    KLOG_INFO(power) << "Hold power active profile to" << profileModeStr;
+    if (replyMessage.arguments().isEmpty())
+    {
+        KLOG_ERROR(power) << "Call switch_profile returned empty reply.";
+        return false;
+    }
+
+    // Qt 把 (bs) 放在 QDBusArgument 里，不能直接 value<SwitchProfileResult>()
+    const QDBusArgument resultArg = replyMessage.arguments().at(0).value<QDBusArgument>();
+    SwitchProfileResult result;
+    resultArg >> result;
+    if (!result.successed)
+    {
+        KLOG_ERROR(power) << "Failed to call switch_profile:" << result.reason;
+        return false;
+    }
+
     return true;
+}
+
+void PowerProfilesTuned::releaseProfile(uint32_t cookie)
+{
+    // tuned 不支持 hold，没有 cookie 可释放，这里不执行任何操作，也不会恢复之前的电源模式
+    KLOG_INFO(power) << "Tuned does not support ReleaseProfile, ignore cookie" << cookie << "and keep the current power profile.";
 }
 
 int32_t PowerProfilesTuned::getActiveProfile()
 {
-    auto sendMessage = QDBusMessage::createMethodCall(PROFILES_TUNED_DBUS_NAME,
-                                                      PROFILES_TUNED_DBUS_OBJECT_PATH,
-                                                      PROFILES_TUNED_DBUS_INTERFACE,
+    if (!backendHasOwner())
+    {
+        return POWER_PROFILE_MODE_PERFORMANCE;
+    }
+
+    auto sendMessage = QDBusMessage::createMethodCall(m_dbusInfo->dbusName,
+                                                      m_dbusInfo->objectPath,
+                                                      m_dbusInfo->dbusInterface,
                                                       "active_profile");
 
     auto replyMessage = QDBusConnection::systemBus().call(sendMessage, QDBus::Block);
@@ -113,14 +160,12 @@ int32_t PowerProfilesTuned::getActiveProfile()
         KLOG_INFO(power) << "Call active_profile return error:" << replyMessage.errorMessage();
         return POWER_PROFILE_MODE_PERFORMANCE;
     }
-    else
-    {
-        auto profileModeStr = replyMessage.arguments().takeFirst().value<QString>();
-        return porfileModeStr2Enum(profileModeStr);
-    }
+
+    auto profileModeStr = replyMessage.arguments().takeFirst().value<QString>();
+    return profileModeStr2Enum(profileModeStr);
 }
 
-QString PowerProfilesTuned::porfileModeEnum2Str(int32_t profileMode)
+QString PowerProfilesTuned::profileModeEnum2Str(int32_t profileMode)
 {
     switch (profileMode)
     {
@@ -138,7 +183,7 @@ QString PowerProfilesTuned::porfileModeEnum2Str(int32_t profileMode)
     }
 }
 
-int32_t PowerProfilesTuned::porfileModeStr2Enum(const QString &profileModeStr)
+int32_t PowerProfilesTuned::profileModeStr2Enum(const QString &profileModeStr)
 {
     switch (shash(profileModeStr.toLatin1().data()))
     {
@@ -172,7 +217,7 @@ void PowerProfilesTuned::processProfileChanged(const QDBusMessage &message)
     }
     else
     {
-        Q_EMIT activeProfileChanged(porfileModeStr2Enum(profileModeStr));
+        Q_EMIT activeProfileChanged(profileModeStr2Enum(profileModeStr));
     }
 }
 

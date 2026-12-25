@@ -15,61 +15,99 @@
 #include "power-profiles.h"
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
-#include <QGSettings>
+#include <QDBusReply>
 #include "lib/base/base.h"
-#include "power-i.h"
 #include "power-profiles-hadess.h"
+#include "power-profiles-none.h"
 #include "power-profiles-tuned.h"
 
 namespace Kiran
 {
-
-#define PROFILES_HADESS_DBUS_NAME "net.hadess.PowerProfiles"
-
-QSharedPointer<PowerProfiles> PowerProfiles::create()
+static const PowerProfilesDBusInfo *getPowerProfilesDBusInfo(PowerProfilesBackend backend)
 {
-    QGSettings powerSettings(POWER_SCHEMA_ID, "");
-    bool useHadness = true;
-    auto profilesPolicy = powerSettings.get(POWER_SCHEMA_PROFILE_POLICY).toString();
-
-    switch (shash(profilesPolicy.toUtf8().data()))
+    for (const auto &info : POWER_PROFILES_DBUS_INFOS)
     {
-    case "auto"_hash:
-    {
-// 检测系统是否存在名为net.hadess.PowerProfiles的服务
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 14, 0))
-        QStringList activatableNames = QDBusConnection::systemBus().interface()->activatableServiceNames().value();
-#else
-        auto reply = QDBusConnection::systemBus().interface()->callWithArgumentList(QDBus::AutoDetect,
-                                                                                    QLatin1String("ListActivatableNames"),
-                                                                                    QVariantList());
-        QStringList activatableNames = QDBusReply<QStringList>(reply).value();
-#endif
-        if (!activatableNames.contains(PROFILES_HADESS_DBUS_NAME))
+        if (info.backend == backend)
         {
-            useHadness = false;
+            return &info;
         }
-        break;
     }
-    case "hadess"_hash:
-        useHadness = true;
-        break;
-    case "tuned"_hash:
-        useHadness = false;
-        break;
-    default:
-        break;
-    }
+    return nullptr;
+}
 
-    KLOG_INFO(power) << "Use" << (useHadness ? "hadness" : "tuned") << "profiles.";
+static bool systemDBusNameHasOwner(const char *name)
+{
+    auto *interface = QDBusConnection::systemBus().interface();
+    RETURN_VAL_IF_FALSE(interface, false);
 
-    if (useHadness)
+    QDBusReply<bool> reply = interface->isServiceRegistered(QString::fromLatin1(name));
+    if (!reply.isValid())
     {
+        KLOG_WARNING(power) << "Failed to check owner of" << name << ":" << reply.error().message();
+        return false;
+    }
+    return reply.value();
+}
+
+PowerProfiles::PowerProfiles(PowerProfilesBackend backend) : m_backend(backend),
+                                                             m_dbusInfo(getPowerProfilesDBusInfo(backend))
+{
+}
+
+bool PowerProfiles::backendHasOwner() const
+{
+    RETURN_VAL_IF_FALSE(m_dbusInfo, false);
+    return systemDBusNameHasOwner(m_dbusInfo->dbusName);
+}
+
+PowerProfilesBackend PowerProfilesFactory::selectBackend()
+{
+    uint32_t backendFlags = POWER_PROFILES_BACKEND_NONE;
+
+    // 每有一个后端可用，就把对应标记位置一
+    for (const auto &info : POWER_PROFILES_DBUS_INFOS)
+    {
+        if (systemDBusNameHasOwner(info.dbusName))
+        {
+            backendFlags |= info.backend;
+        }
+    }
+
+    if (backendFlags == POWER_PROFILES_BACKEND_NONE)
+    {
+        KLOG_ERROR(power) << "Power profile backends are not running.";
+        return POWER_PROFILES_BACKEND_NONE;
+    }
+
+    // 多个标记位被置一，说明多个后端可用；选择最低位对应的后端
+    if ((backendFlags & (backendFlags - 1)) != 0)
+    {
+        KLOG_WARNING(power) << "Multiple power profile backends are running.";
+        // ~backendFlags + 1 得到最低位对应的掩码，再与原值按位与，只保留最低位
+        return static_cast<PowerProfilesBackend>(backendFlags & (~backendFlags + 1));
+    }
+
+    return static_cast<PowerProfilesBackend>(backendFlags);
+}
+
+QSharedPointer<PowerProfiles> PowerProfilesFactory::create()
+{
+    return PowerProfilesFactory::create(PowerProfilesFactory::selectBackend());
+}
+
+QSharedPointer<PowerProfiles> PowerProfilesFactory::create(PowerProfilesBackend backend)
+{
+    switch (backend)
+    {
+    case POWER_PROFILES_BACKEND_HADESS:
+        KLOG_INFO(power) << "Use hadess profiles.";
         return QSharedPointer<PowerProfilesHadess>::create();
-    }
-    else
-    {
+    case POWER_PROFILES_BACKEND_TUNED:
+        KLOG_INFO(power) << "Use tuned profiles.";
         return QSharedPointer<PowerProfilesTuned>::create();
+    default:
+        KLOG_INFO(power) << "Use none profiles.";
+        return QSharedPointer<PowerProfilesNone>::create();
     }
 }
 }  // namespace Kiran

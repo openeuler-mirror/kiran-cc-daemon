@@ -36,6 +36,7 @@ PowerSave::PowerSave(PowerWrapperManager* wrapperManager,
                                                   m_kbdRestoreBrightness(-1),
                                                   m_monitorRestoreBrightness(-1),
                                                   m_displayDimmedTimestamp(0),
+                                                  m_cpuSaverActive(false),
                                                   m_cpuSaverCookie(0),
                                                   m_cpuSaverTimestamp(0)
 {
@@ -180,13 +181,21 @@ void PowerSave::doDisplayRestoreDimmed()
 
 void PowerSave::doCpuSaver()
 {
-    if (m_cpuSaverCookie > 0)
+    if (m_cpuSaverActive)
     {
         KLOG_INFO(power) << "The cpu already is on saver mode.";
         return;
     }
 
-    m_cpuSaverCookie = m_profiles->holdProfile(PowerProfileMode::POWER_PROFILE_MODE_SAVER, "battery or ups power low.");
+    uint32_t cookie = 0;
+    if (!m_profiles->holdProfile(PowerProfileMode::POWER_PROFILE_MODE_SAVER, "battery or ups power low.", cookie))
+    {
+        KLOG_WARNING(power) << "Failed to hold power saver profile.";
+        return;
+    }
+
+    m_cpuSaverActive = true;
+    m_cpuSaverCookie = cookie;
     m_cpuSaverTimestamp = time(NULL);
 }
 
@@ -195,8 +204,9 @@ void PowerSave::doCpuRestoreSaver()
     if (m_cpuSaverCookie > 0)
     {
         m_profiles->releaseProfile(m_cpuSaverCookie);
-        m_cpuSaverCookie = 0;
     }
+    m_cpuSaverActive = false;
+    m_cpuSaverCookie = 0;
     m_cpuSaverTimestamp = 0;
 }
 
@@ -209,7 +219,24 @@ void PowerSave::init()
 
     connect(backlightKbd, &PowerBacklightPercentage::brightnessChanged, this, &PowerSave::processKbdBrightnessChanged);
     connect(backlightMonitor, &PowerBacklightPercentage::brightnessChanged, this, &PowerSave::processMonitorBrightnessChanged);
+    connect(m_wrapperManager, &PowerWrapperManager::profilesChanged, this, &PowerSave::processProfilesChanged);
+    bindProfiles();
+}
+
+void PowerSave::bindProfiles()
+{
+    disconnect(m_profiles.get(), &PowerProfiles::activeProfileChanged, this, &PowerSave::processActiveProfileChanged);
+    m_profiles = m_wrapperManager->getDefaultProfiles();
     connect(m_profiles.get(), &PowerProfiles::activeProfileChanged, this, &PowerSave::processActiveProfileChanged);
+}
+
+void PowerSave::processProfilesChanged()
+{
+    // 后端切换后，旧 cookie 不再有效
+    m_cpuSaverActive = false;
+    m_cpuSaverCookie = 0;
+    m_cpuSaverTimestamp = 0;
+    bindProfiles();
 }
 
 void PowerSave::processKbdBrightnessChanged(int32_t brightnessPercentage)
