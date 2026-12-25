@@ -45,8 +45,15 @@ public:
     QSharedPointer<PowerUPower> getDefaultUpower() { return m_upower; };
     QSharedPointer<PowerProfiles> getDefaultProfiles() { return m_profiles; };
 
+Q_SIGNALS:
+    void profilesChanged();
+
 private:
     void init();
+    void watchProfilesBackend();
+    void refreshProfiles();
+    void processProfilesBackendRegistered(const QString &service);
+    void processProfilesBackendUnregistered(const QString &service);
 
 private:
     static PowerWrapperManager* m_instance;

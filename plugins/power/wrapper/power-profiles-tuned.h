@@ -36,18 +36,17 @@ public:
 
     virtual void init() override;
     virtual bool switchProfile(int32_t profileMode) override;
-    // 这里永远返回0，因为不支持hold操作
-    virtual uint32_t holdProfile(int32_t profileMode, const QString& reason) override;
-    // 不支持该操作，什么都不执行
-    virtual void releaseProfile(uint32_t cookie) override{};
+    virtual bool holdProfile(int32_t profileMode, const QString &reason, uint32_t &cookie) override;
+    virtual void releaseProfile(uint32_t cookie) override;
     virtual int32_t getActiveProfile() override;
 
 private:
-    QString porfileModeEnum2Str(int32_t profileMode);
-    int32_t porfileModeStr2Enum(const QString& profileModeStr);
+    bool switchTunedProfile(int32_t profileMode);
+    QString profileModeEnum2Str(int32_t profileMode);
+    int32_t profileModeStr2Enum(const QString &profileModeStr);
 
 private Q_SLOTS:
-    void processProfileChanged(const QDBusMessage& message);
+    void processProfileChanged(const QDBusMessage &message);
 };
 }  // namespace Kiran
 

@@ -488,114 +488,119 @@
     </message>
     <message>
         <location filename="../lib/base/error.cpp" line="363"/>
+        <source>Failed to switch power profile.</source>
+        <translation>切换电源模式失败。</translation>
+    </message>
+    <message>
+        <location filename="../lib/base/error.cpp" line="366"/>
         <source>The systeminfo type is invalid.</source>
         <translation>系统信息类型不合法。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="366"/>
+        <location filename="../lib/base/error.cpp" line="369"/>
         <source>Not found the property.</source>
         <translation>未找到该属性。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="369"/>
+        <location filename="../lib/base/error.cpp" line="372"/>
         <source>The type is mismatch.</source>
         <translation>类型不匹配。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="372"/>
+        <location filename="../lib/base/error.cpp" line="375"/>
         <source>The property is invalid.</source>
         <translation>属性不合法。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="375"/>
+        <location filename="../lib/base/error.cpp" line="378"/>
         <source>The property must not be modified manually.</source>
         <translation>属性不能手动修改。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="378"/>
+        <location filename="../lib/base/error.cpp" line="381"/>
         <source>The property is unsupported.</source>
         <translation>属性不支持。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="381"/>
+        <location filename="../lib/base/error.cpp" line="384"/>
         <source>Arguments invalid.</source>
         <translation>参数不合法。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="384"/>
+        <location filename="../lib/base/error.cpp" line="387"/>
         <source>The network proxy mode is invalid.</source>
         <translation>代理模式不合法。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="387"/>
+        <location filename="../lib/base/error.cpp" line="390"/>
         <source>The current network proxy mode is not manual.</source>
         <translation>当前代理模式不是手动模式。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="390"/>
+        <location filename="../lib/base/error.cpp" line="393"/>
         <source>The current network proxy mode is not auto.</source>
         <translation>当前代理模式不是自动模式。</translation>
     </message>
     <message>
         <location filename="../lib/base/error.cpp" line="139"/>
-        <location filename="../lib/base/error.cpp" line="420"/>
+        <location filename="../lib/base/error.cpp" line="422"/>
         <source>Internel error.</source>
         <translation>内部错误。</translation>
     </message>
     <message>
         <location filename="../lib/base/error.cpp" line="172"/>
-        <location filename="../lib/base/error.cpp" line="423"/>
-        <location filename="../lib/base/error.cpp" line="453"/>
+        <location filename="../lib/base/error.cpp" line="425"/>
+        <location filename="../lib/base/error.cpp" line="455"/>
         <source>Unknown error.</source>
         <translation>未知错误。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="426"/>
+        <location filename="../lib/base/error.cpp" line="428"/>
         <source>Backend is not idle.</source>
         <translation>系统升级后台正忙。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="429"/>
+        <location filename="../lib/base/error.cpp" line="431"/>
         <source>Scanner is not completed.</source>
         <translation>扫描未完成。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="432"/>
+        <location filename="../lib/base/error.cpp" line="434"/>
         <source>Solve deps is not completed.</source>
         <translation>解析依赖未完成。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="435"/>
+        <location filename="../lib/base/error.cpp" line="437"/>
         <source>Install is not completed.</source>
         <translation>安装软件包未完成。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="438"/>
+        <location filename="../lib/base/error.cpp" line="440"/>
         <source>Package IDs list is empty.</source>
         <translation>软件包ID列表为空。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="441"/>
+        <location filename="../lib/base/error.cpp" line="443"/>
         <source>Upgrade packages is empty.</source>
         <translation>升级软件包列表为空。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="444"/>
+        <location filename="../lib/base/error.cpp" line="446"/>
         <source>Reminder interval is invalid.</source>
         <translation>更新提醒周期不合法。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="447"/>
+        <location filename="../lib/base/error.cpp" line="449"/>
         <source>Upgrade history database is not open.</source>
         <translation>无法打开升级历史记录数据库。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="450"/>
+        <location filename="../lib/base/error.cpp" line="452"/>
         <source>Upgrade history database is broken.</source>
         <translation>升级历史记录数据库被破坏。</translation>
     </message>
     <message>
-        <location filename="../lib/base/error.cpp" line="459"/>
+        <location filename="../lib/base/error.cpp" line="461"/>
         <source> (error code: 0x%1)</source>
         <translation> (错误码：0x%1)</translation>
     </message>

@@ -118,6 +118,8 @@ private:
     void processSettingsChanged(const QString &key);
     void processBrightnessChanged(PowerBacklightPercentage *backlightDevice, int32_t brightnessValue);
     void processActiveProfileChanged(int32_t profileMode);
+    void processProfilesChanged();
+    void bindProfiles();
 
 private:
     static PowerManager *m_instance;
