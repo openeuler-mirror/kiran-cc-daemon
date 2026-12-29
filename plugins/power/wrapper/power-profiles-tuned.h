@@ -36,6 +36,7 @@ public:
     virtual int32_t get_active_profile();
 
 private:
+    bool switch_tuned_profile(int32_t profile_mode);
     std::string porfile_mode_enum2str(int32_t profile_mode);
     int32_t porfile_mode_str2enum(const std::string& profile_mode_str);
     void on_profile_signal(const Glib::ustring& sender_name,

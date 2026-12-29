@@ -43,8 +43,13 @@ bool PowerProfilesTuned::switch_profile(int32_t profile_mode)
         return false;
     }
 
-    uint32_t cookie = 0;
-    return this->hold_profile(profile_mode, std::string(), cookie);
+    if (!this->switch_tuned_profile(profile_mode))
+    {
+        return false;
+    }
+
+    KLOG_DEBUG("Switch power active profile to %s.", this->porfile_mode_enum2str(profile_mode).c_str());
+    return true;
 }
 
 bool PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::string &, uint32_t &cookie)
@@ -52,7 +57,7 @@ bool PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::string &,
     cookie = 0;
     if (!this->profiles_proxy_)
     {
-        KLOG_ERROR("Failed to switch tuned power profile: proxy is unavailable.");
+        KLOG_ERROR("Failed to hold tuned power profile: proxy is unavailable.");
         return false;
     }
 
@@ -60,6 +65,13 @@ bool PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::string &,
     // tuned 不支持 hold，这里实际调用 switch_profile，成功后模式会一直保持，直到再次切换
     KLOG_INFO("Tuned does not support HoldProfile, switch power profile to %s permanently and return success without hold cookie. Previous profile cannot be restored by ReleaseProfile.",
                profile_mode_str.c_str());
+
+    return this->switch_tuned_profile(profile_mode);
+}
+
+bool PowerProfilesTuned::switch_tuned_profile(int32_t profile_mode)
+{
+    auto profile_mode_str = this->porfile_mode_enum2str(profile_mode);
 
     try
     {
@@ -89,7 +101,6 @@ bool PowerProfilesTuned::hold_profile(int32_t profile_mode, const std::string &,
         return false;
     }
 
-    // 切换成功，但 tuned 没有 hold cookie
     return true;
 }
 

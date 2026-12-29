@@ -75,7 +75,9 @@ private:
     // 记录变暗的时间
     time_t display_dimmed_timestamp_;
 
-    // 记录节能之前的状态
+    // CPU 节能是否已生效。tuned 成功时 cookie 为 0，不能再用 cookie 判断。
+    bool cpu_saver_active_;
+    // hadess HoldProfile 返回的 cookie；tuned 无 hold，保持 0
     uint32_t cpu_saver_cookie_;
     time_t cpu_saver_timestamp_;
 
