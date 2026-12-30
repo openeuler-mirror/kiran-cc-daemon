@@ -63,6 +63,8 @@ private:
     void processKbdBrightnessChanged(int32_t brightnessPercentage);
     void processMonitorBrightnessChanged(int32_t brightnessPercentage);
     void processActiveProfileChanged(int32_t profileMode);
+    void processProfilesChanged();
+    void bindProfiles();
 
 private:
     static PowerSave* m_instance;
@@ -79,7 +81,9 @@ private:
     // 记录变暗的时间
     time_t m_displayDimmedTimestamp;
 
-    // 记录节能之前的状态
+    // CPU 节能是否已生效。tuned 成功时 cookie 为 0，不能再用 cookie 判断。
+    bool m_cpuSaverActive;
+    // hadess HoldProfile 返回的 cookie；tuned 无 hold，保持 0
     uint32_t m_cpuSaverCookie;
     time_t m_cpuSaverTimestamp;
 
