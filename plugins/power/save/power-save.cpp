@@ -27,6 +27,7 @@ PowerSave::PowerSave(PowerWrapperManager* wrapper_manager,
                                                   kbd_restore_brightness_(-1),
                                                   monitor_restore_brightness_(-1),
                                                   display_dimmed_timestamp_(0),
+                                                  cpu_saver_active_(false),
                                                   cpu_saver_cookie_(0),
                                                   cpu_saver_timestamp_(0)
 {
@@ -155,7 +156,7 @@ void PowerSave::do_display_restore_dimmed()
 
 void PowerSave::do_cpu_saver()
 {
-    if (this->cpu_saver_cookie_ > 0)
+    if (this->cpu_saver_active_)
     {
         KLOG_DEBUG("The cpu already is on saver mode.");
         return;
@@ -168,6 +169,7 @@ void PowerSave::do_cpu_saver()
         return;
     }
 
+    this->cpu_saver_active_ = true;
     this->cpu_saver_cookie_ = cookie;
     this->cpu_saver_timestamp_ = time(NULL);
 }
@@ -177,8 +179,9 @@ void PowerSave::do_cpu_restore_saver()
     if (this->cpu_saver_cookie_ > 0)
     {
         this->profiles_->release_profile(this->cpu_saver_cookie_);
-        this->cpu_saver_cookie_ = 0;
     }
+    this->cpu_saver_active_ = false;
+    this->cpu_saver_cookie_ = 0;
     this->cpu_saver_timestamp_ = 0;
 }
 
@@ -203,6 +206,7 @@ void PowerSave::bind_profiles()
 void PowerSave::on_profiles_changed()
 {
     // 后端切换后，旧 cookie 不再有效
+    this->cpu_saver_active_ = false;
     this->cpu_saver_cookie_ = 0;
     this->cpu_saver_timestamp_ = 0;
     this->bind_profiles();
