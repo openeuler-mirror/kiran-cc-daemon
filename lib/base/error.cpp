@@ -359,6 +359,9 @@ QString CCError::getErrorDesc(CCErrorCode errorCode, bool attachErrorCode)
     case CCErrorCode::ERROR_POWER_SET_BRIGHTNESS_FAILED:
         errorDesc = tr("Failed to set brightness.");
         break;
+    case CCErrorCode::ERROR_POWER_SWITCH_PROFILE_FAILED:
+        errorDesc = tr("Failed to switch power profile.");
+        break;
     case CCErrorCode::ERROR_SYSTEMINFO_TYPE_INVALID:
         errorDesc = tr("The systeminfo type is invalid.");
         break;

@@ -92,7 +92,11 @@ bool PowerManager::getOnBattery() const
 
 void PowerManager::setActiveProfile(int activeProfile)
 {
-    m_profiles->switchProfile(activeProfile);
+    if (!m_profiles->switchProfile(activeProfile))
+    {
+        KLOG_ERROR(power) << "Failed to switch power profile to" << activeProfile;
+        return;
+    }
     SEND_PROPERTY_NOTIFY(ActiveProfile, ActiveProfile);
 }
 
@@ -373,7 +377,12 @@ void PowerManager::SetIdleAction(int device, int supply, int idleTimeout, int ac
 
 void PowerManager::SwitchProfile(int mode)
 {
-    setActiveProfile(mode);
+    if (!m_profiles->switchProfile(mode))
+    {
+        KLOG_ERROR(power) << "Failed to switch power profile to" << mode;
+        DBUS_ERROR_REPLY_AND_RET(CCErrorCode::ERROR_POWER_SWITCH_PROFILE_FAILED);
+    }
+    SEND_PROPERTY_NOTIFY(ActiveProfile, ActiveProfile);
 }
 
 PowerManager* PowerManager::m_instance = nullptr;
@@ -389,7 +398,8 @@ void PowerManager::init()
     connect(m_upowerClient.get(), &PowerUPower::lidIsPresentChanged, this, &PowerManager::setLidIsPresent);
     connect(m_powerSettings, &QGSettings::changed, this, &PowerManager::processSettingsChanged);
     connect(m_backlight, &PowerBacklight::brightnessChanged, this, &PowerManager::processBrightnessChanged);
-    connect(m_profiles.get(), &PowerProfiles::activeProfileChanged, this, &PowerManager::processActiveProfileChanged);
+    connect(m_wrapperManager, &PowerWrapperManager::profilesChanged, this, &PowerManager::processProfilesChanged);
+    bindProfiles();
 
     auto sessionConnection = QDBusConnection::sessionBus();
     if (!sessionConnection.registerService(POWER_DBUS_NAME))
@@ -446,6 +456,19 @@ void PowerManager::processBrightnessChanged(PowerBacklightPercentage* backlightD
                                             int32_t brightnessValue)
 {
     Q_EMIT BrightnessChanged(backlightDevice->getType());
+}
+
+void PowerManager::bindProfiles()
+{
+    disconnect(m_profiles.get(), &PowerProfiles::activeProfileChanged, this, &PowerManager::processActiveProfileChanged);
+    m_profiles = m_wrapperManager->getDefaultProfiles();
+    connect(m_profiles.get(), &PowerProfiles::activeProfileChanged, this, &PowerManager::processActiveProfileChanged);
+}
+
+void PowerManager::processProfilesChanged()
+{
+    bindProfiles();
+    Q_EMIT ActiveProfileChanged(getActiveProfile());
 }
 
 void PowerManager::processActiveProfileChanged(int32_t profileMode)

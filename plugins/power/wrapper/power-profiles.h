@@ -19,28 +19,70 @@
 
 namespace Kiran
 {
+enum PowerProfilesBackend
+{
+    POWER_PROFILES_BACKEND_NONE = 0,
+    POWER_PROFILES_BACKEND_HADESS = 1 << 0,
+    POWER_PROFILES_BACKEND_TUNED = 1 << 1
+};
+
+struct PowerProfilesDBusInfo
+{
+    PowerProfilesBackend backend;
+    const char *dbusName;
+    const char *objectPath;
+    const char *dbusInterface;
+};
+
+// NONE 没有对应 D-Bus 服务，不在表中
+constexpr PowerProfilesDBusInfo POWER_PROFILES_DBUS_INFOS[] = {
+    {POWER_PROFILES_BACKEND_HADESS, "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles"},
+    {POWER_PROFILES_BACKEND_TUNED, "com.redhat.tuned", "/Tuned", "com.redhat.tuned.control"},
+};
+
+class PowerProfiles;
+
+class PowerProfilesFactory
+{
+public:
+    // 根据当前 D-Bus owner 选择后端，不拉起服务
+    static PowerProfilesBackend selectBackend();
+    // 根据当前运行中的后端创建对应子类
+    static QSharedPointer<PowerProfiles> create();
+    static QSharedPointer<PowerProfiles> create(PowerProfilesBackend backend);
+};
+
 class PowerProfiles : public QObject
 {
     Q_OBJECT
 
 public:
-    // 根据gsettings的设置创建不同的子类
-    static QSharedPointer<PowerProfiles> create();
+    virtual ~PowerProfiles() {}
 
     virtual void init() = 0;
 
     // 设置模式
     virtual bool switchProfile(int32_t profileMode) = 0;
-    /* 临时设置模式，如果调用了ReleaseProfile，则进行恢复。如果调用了switch_profile，则不再hold当前模式
-       如果返回值大于0，则表示一个cookie；如果返回值等于0；则表示无法hold，只能永久生效，功能同switch_profile；
-       如果小于0则表示调用失败。*/
-    virtual uint32_t holdProfile(int32_t profileMode, const QString &reason) = 0;
-    // 释放hold_profile操作。恢复到之前的模式
+    /* 临时设置模式，如果调用了ReleaseProfile，则进行恢复。如果调用了switchProfile，则不再hold当前模式
+       成功返回 true：hadess 通过 cookie 输出 HoldProfile 的 uint32 cookie；
+       无法 hold、只能永久切换时 cookie 置 0。失败返回 false。*/
+    virtual bool holdProfile(int32_t profileMode, const QString &reason, uint32_t &cookie) = 0;
+    // 释放holdProfile操作。恢复到之前的模式
     virtual void releaseProfile(uint32_t cookie) = 0;
     // 获取当前模式
     virtual int32_t getActiveProfile() = 0;
+    // 获取当前实例对应的后端
+    PowerProfilesBackend getBackend() const { return m_backend; }
 
 Q_SIGNALS:
     void activeProfileChanged(int);
+
+protected:
+    explicit PowerProfiles(PowerProfilesBackend backend);
+
+    bool backendHasOwner() const;
+
+    PowerProfilesBackend m_backend;
+    const PowerProfilesDBusInfo *m_dbusInfo;
 };
 }  // namespace Kiran

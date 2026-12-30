@@ -28,19 +28,22 @@ namespace Kiran
 #define PROFILES_HADESS_MODE_BALANCED "balanced"
 #define PROFILES_HADESS_MODE_PERFORMANCE "performance"
 
-#define PROFILES_HADESS_DBUS_NAME "net.hadess.PowerProfiles"
-#define PROFILES_HADESS_DBUS_OBJECT_PATH "/net/hadess/PowerProfiles"
-#define PROFILES_HADESS_DBUS_INTERFACE "net.hadess.PowerProfiles"
 #define PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE "ActiveProfile"
 
-PowerProfilesHadess::PowerProfilesHadess()
+PowerProfilesHadess::PowerProfilesHadess() : PowerProfiles(POWER_PROFILES_BACKEND_HADESS)
 {
 }
 
 void PowerProfilesHadess::init()
 {
-    QDBusConnection::systemBus().connect(PROFILES_HADESS_DBUS_NAME,
-                                         PROFILES_HADESS_DBUS_OBJECT_PATH,
+    if (!backendHasOwner())
+    {
+        KLOG_ERROR(power) << "Hadess power profiles service is unavailable.";
+        return;
+    }
+
+    QDBusConnection::systemBus().connect(m_dbusInfo->dbusName,
+                                         m_dbusInfo->objectPath,
                                          QStringLiteral("org.freedesktop.DBus.Properties"),
                                          "PropertiesChanged",
                                          this,
@@ -49,20 +52,26 @@ void PowerProfilesHadess::init()
 
 bool PowerProfilesHadess::switchProfile(int32_t profileMode)
 {
-    auto profileModeStr = porfileModeEnum2Str(profileMode);
-    auto sendMessage = QDBusMessage::createMethodCall(PROFILES_HADESS_DBUS_NAME,
-                                                      PROFILES_HADESS_DBUS_OBJECT_PATH,
+    if (!backendHasOwner())
+    {
+        KLOG_ERROR(power) << "Failed to switch hadess power profile: service is unavailable.";
+        return false;
+    }
+
+    auto profileModeStr = profileModeEnum2Str(profileMode);
+    auto sendMessage = QDBusMessage::createMethodCall(m_dbusInfo->dbusName,
+                                                      m_dbusInfo->objectPath,
                                                       "org.freedesktop.DBus.Properties",
                                                       "Set");
 
-    sendMessage << QString(PROFILES_HADESS_DBUS_INTERFACE)
+    sendMessage << QString(m_dbusInfo->dbusInterface)
                 << QString(PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE)
                 << QVariant::fromValue(QDBusVariant(profileModeStr));
 
     auto replyMessage = QDBusConnection::systemBus().call(sendMessage, QDBus::Block);
     if (replyMessage.type() == QDBusMessage::ErrorMessage)
     {
-        KLOG_INFO(power) << "Call set ActiveProfile property return error:" << replyMessage.errorMessage();
+        KLOG_ERROR(power) << "Call set ActiveProfile property return error:" << replyMessage.errorMessage();
         return false;
     }
 
@@ -70,12 +79,19 @@ bool PowerProfilesHadess::switchProfile(int32_t profileMode)
     return true;
 }
 
-uint32_t PowerProfilesHadess::holdProfile(int32_t profileMode, const QString &reason)
+bool PowerProfilesHadess::holdProfile(int32_t profileMode, const QString &reason, uint32_t &cookie)
 {
-    auto profileModeStr = porfileModeEnum2Str(profileMode);
-    auto sendMessage = QDBusMessage::createMethodCall(PROFILES_HADESS_DBUS_NAME,
-                                                      PROFILES_HADESS_DBUS_OBJECT_PATH,
-                                                      PROFILES_HADESS_DBUS_INTERFACE,
+    cookie = 0;
+    if (!backendHasOwner())
+    {
+        KLOG_ERROR(power) << "Failed to hold hadess power profile: service is unavailable.";
+        return false;
+    }
+
+    auto profileModeStr = profileModeEnum2Str(profileMode);
+    auto sendMessage = QDBusMessage::createMethodCall(m_dbusInfo->dbusName,
+                                                      m_dbusInfo->objectPath,
+                                                      m_dbusInfo->dbusInterface,
                                                       "HoldProfile");
 
     sendMessage << profileModeStr << reason << "kiran-session-daemon";
@@ -83,21 +99,25 @@ uint32_t PowerProfilesHadess::holdProfile(int32_t profileMode, const QString &re
     auto replyMessage = QDBusConnection::systemBus().call(sendMessage, QDBus::Block);
     if (replyMessage.type() == QDBusMessage::ErrorMessage)
     {
-        KLOG_INFO(power) << "Call HoldProfile return error:" << replyMessage.errorMessage();
+        KLOG_WARNING(power) << "Call HoldProfile return error:" << replyMessage.errorMessage();
         return false;
     }
-    else
-    {
-        KLOG_INFO(power) << "Hold power active profile to" << profileModeStr;
-        return replyMessage.arguments().takeFirst().value<uint32_t>();
-    }
+
+    KLOG_INFO(power) << "Hold power active profile to" << profileModeStr;
+    cookie = replyMessage.arguments().takeFirst().value<uint32_t>();
+    return true;
 }
 
 void PowerProfilesHadess::releaseProfile(uint32_t cookie)
 {
-    auto sendMessage = QDBusMessage::createMethodCall(PROFILES_HADESS_DBUS_NAME,
-                                                      PROFILES_HADESS_DBUS_OBJECT_PATH,
-                                                      PROFILES_HADESS_DBUS_INTERFACE,
+    if (!backendHasOwner())
+    {
+        return;
+    }
+
+    auto sendMessage = QDBusMessage::createMethodCall(m_dbusInfo->dbusName,
+                                                      m_dbusInfo->objectPath,
+                                                      m_dbusInfo->dbusInterface,
                                                       "ReleaseProfile");
 
     sendMessage << cookie;
@@ -111,16 +131,21 @@ void PowerProfilesHadess::releaseProfile(uint32_t cookie)
 
 int32_t PowerProfilesHadess::getActiveProfile()
 {
-    QDBusInterface interface(PROFILES_HADESS_DBUS_NAME,
-                             PROFILES_HADESS_DBUS_OBJECT_PATH,
-                             PROFILES_HADESS_DBUS_INTERFACE,
+    if (!backendHasOwner())
+    {
+        return POWER_PROFILE_MODE_PERFORMANCE;
+    }
+
+    QDBusInterface interface(m_dbusInfo->dbusName,
+                             m_dbusInfo->objectPath,
+                             m_dbusInfo->dbusInterface,
                              QDBusConnection::systemBus());
 
     auto profileModeStr = interface.property(PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE).toString();
-    return porfileModeStr2Enum(profileModeStr);
+    return profileModeStr2Enum(profileModeStr);
 }
 
-QString PowerProfilesHadess::porfileModeEnum2Str(int32_t profileMode)
+QString PowerProfilesHadess::profileModeEnum2Str(int32_t profileMode)
 {
     switch (profileMode)
     {
@@ -138,7 +163,7 @@ QString PowerProfilesHadess::porfileModeEnum2Str(int32_t profileMode)
     }
 }
 
-int32_t PowerProfilesHadess::porfileModeStr2Enum(const QString &profileModeStr)
+int32_t PowerProfilesHadess::profileModeStr2Enum(const QString &profileModeStr)
 {
     switch (shash(profileModeStr.toLatin1().data()))
     {
@@ -166,7 +191,7 @@ void PowerProfilesHadess::processPropertiesChanged(const QDBusMessage &message)
     auto iter = changedProperties.find(PROFILES_HADESS_DBUS_PROP_ACTIVE_PROFILE);
     RETURN_IF_TRUE(iter == changedProperties.end());
     auto profileModeStr = iter.value().toString();
-    auto profileMode = porfileModeStr2Enum(profileModeStr);
+    auto profileMode = profileModeStr2Enum(profileModeStr);
     Q_EMIT activeProfileChanged(profileMode);
 }
 

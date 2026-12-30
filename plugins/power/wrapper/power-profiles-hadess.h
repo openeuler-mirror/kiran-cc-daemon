@@ -30,13 +30,13 @@ public:
 
     virtual void init() override;
     virtual bool switchProfile(int32_t profileMode) override;
-    virtual uint32_t holdProfile(int32_t profileMode, const QString &reason) override;
+    virtual bool holdProfile(int32_t profileMode, const QString &reason, uint32_t &cookie) override;
     virtual void releaseProfile(uint32_t cookie) override;
     virtual int32_t getActiveProfile() override;
 
 private:
-    QString porfileModeEnum2Str(int32_t profileMode);
-    int32_t porfileModeStr2Enum(const QString &profileModeStr);
+    QString profileModeEnum2Str(int32_t profileMode);
+    int32_t profileModeStr2Enum(const QString &profileModeStr);
 
 private Q_SLOTS:
     void processPropertiesChanged(const QDBusMessage &message);
